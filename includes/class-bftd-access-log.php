@@ -20,9 +20,17 @@ class BFTD_Access_Log {
 	const LOGIN_COUNT = '_bftd_login_count';
 	const HISTORY     = '_bftd_login_history';
 	const HISTORY_MAX = 25;
+	// When the account last used the site, written at most every 15 minutes
+	// (Karl, 1.223.2: "I login almost every day" but it said months ago).
+	const LAST_SEEN   = '_bftd_last_seen';
+	const SEEN_EVERY  = 900;
 
 	public static function init() {
 		add_action( 'wp_login', array( __CLASS__, 'record_login' ), 10, 2 );
+		// A sign in that skips the form, such as a hosting panel's one-click
+		// login, still sets the sign-in cookie, so it is counted from that.
+		add_action( 'set_logged_in_cookie', array( __CLASS__, 'record_cookie' ), 10, 4 );
+		add_action( 'init', array( __CLASS__, 'record_seen' ) );
 		add_action( 'wp_logout', array( __CLASS__, 'record_logout' ) );
 		add_action( 'wp_login_failed', array( __CLASS__, 'record_failure' ) );
 		add_action( 'admin_init', array( __CLASS__, 'backfill_current_session' ) );
@@ -45,9 +53,27 @@ class BFTD_Access_Log {
 		return substr( sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ), 0, 190 );
 	}
 
+	/** The sign-in cookie was set: a sign in, whatever the route. */
+	public static function record_cookie( $cookie, $expire, $expiration, $user_id ) {
+		$user = get_userdata( (int) $user_id );
+		if ( $user ) self::record_login( $user->user_login, $user );
+	}
+
+	/** When a signed-in account last loaded a page, at most every 15 minutes. */
+	public static function record_seen() {
+		$user_id = get_current_user_id();
+		if ( ! $user_id ) return;
+		$now = time();
+		if ( $now - (int) get_user_meta( $user_id, self::LAST_SEEN, true ) < self::SEEN_EVERY ) return;
+		update_user_meta( $user_id, self::LAST_SEEN, $now );
+	}
+
 	public static function record_login( $user_login, $user ) {
 		if ( empty( $user->ID ) ) return;
 		$now = time();
+		// The form sets the cookie and then says it signed in: one sign in, not two.
+		if ( $now - (int) get_user_meta( $user->ID, self::LAST_LOGIN, true ) < 60 && (int) get_user_meta( $user->ID, self::LOGIN_COUNT, true ) > 0 ) return;
+		update_user_meta( $user->ID, self::LAST_SEEN, $now );
 
 		update_user_meta( $user->ID, self::LAST_LOGIN, $now );
 		update_user_meta( $user->ID, self::LOGIN_COUNT, (int) get_user_meta( $user->ID, self::LOGIN_COUNT, true ) + 1 );
@@ -122,6 +148,9 @@ class BFTD_Access_Log {
 			$out  .= '<br><span style="color:#787c82;font-size:12px;">' . esc_html( human_time_diff( $ts, time() ) ) . ' ago';
 			if ( $count ) $out .= ' &middot; ' . esc_html( number_format_i18n( $count ) ) . ' sign ins';
 			$out .= '</span>';
+			// Last active, when that is later than the sign in (1.223.2).
+			$seen = (int) get_user_meta( $user_id, self::LAST_SEEN, true );
+			if ( $seen > $ts + 60 ) $out .= '<br><span style="color:#50575e;font-size:12px;">Last active ' . esc_html( human_time_diff( $seen, time() ) ) . ' ago</span>';
 			return $out;
 		}
 
