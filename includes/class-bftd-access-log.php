@@ -34,6 +34,7 @@ class BFTD_Access_Log {
 		add_action( 'wp_logout', array( __CLASS__, 'record_logout' ) );
 		add_action( 'wp_login_failed', array( __CLASS__, 'record_failure' ) );
 		add_action( 'admin_init', array( __CLASS__, 'backfill_current_session' ) );
+		add_action( 'admin_init', array( __CLASS__, 'backfill_seen' ) );
 
 		add_filter( 'manage_users_columns', array( __CLASS__, 'add_columns' ) );
 		add_filter( 'manage_users_custom_column', array( __CLASS__, 'render_column' ), 10, 3 );
@@ -126,6 +127,26 @@ class BFTD_Access_Log {
 		update_user_meta( $user_id, self::LAST_LOGIN, time() );
 	}
 
+	/**
+	 * Last login is the last time the account was signed in and using the
+	 * site (1.223.3). Accounts last seen before that was kept get their last
+	 * sign in as it, once, so they sort where they belong.
+	 */
+	const SEEN_BACKFILLED = 'bftd_last_seen_backfilled';
+
+	public static function backfill_seen() {
+		if ( get_option( self::SEEN_BACKFILLED ) ) return;
+		update_option( self::SEEN_BACKFILLED, 1, false );
+		foreach ( get_users( array( 'meta_key' => self::LAST_LOGIN, 'fields' => 'ID' ) ) as $id ) {
+			if ( ! get_user_meta( $id, self::LAST_SEEN, true ) ) update_user_meta( $id, self::LAST_SEEN, (int) get_user_meta( $id, self::LAST_LOGIN, true ) );
+		}
+	}
+
+	/** The last time the account was signed in and using the site, or 0. */
+	public static function last_login( $user_id ) {
+		return max( (int) get_user_meta( $user_id, self::LAST_SEEN, true ), (int) get_user_meta( $user_id, self::LAST_LOGIN, true ) );
+	}
+
 	private static function role_label( $user_id ) {
 		$user = get_userdata( $user_id );
 		if ( ! $user ) return 'User';
@@ -133,25 +154,25 @@ class BFTD_Access_Log {
 	}
 
 	public static function add_columns( $columns ) {
-		$columns['bftd_last_login'] = 'Last Login';
+		// Two columns, each one thing (Karl, 1.223.3).
+		$columns['bftd_created']    = 'Created';
+		$columns['bftd_last_login'] = 'Last login';
 		$columns['bftd_students']   = 'Students';
 		return $columns;
 	}
 
 	public static function render_column( $value, $column, $user_id ) {
+		$fmt = get_option( 'date_format' ) . ' ' . get_option( 'time_format' );
+
+		if ( 'bftd_created' === $column ) {
+			$u  = get_userdata( $user_id );
+			$ts = $u && ! empty( $u->user_registered ) ? strtotime( $u->user_registered . ' UTC' ) : 0;
+			return $ts ? esc_html( BFTD_Time::format( $fmt, $ts ) ) : '<span style="color:#a7aaad;">&mdash;</span>';
+		}
+
 		if ( 'bftd_last_login' === $column ) {
-			$ts = (int) get_user_meta( $user_id, self::LAST_LOGIN, true );
-			if ( ! $ts ) return '<span style="color:#a7aaad;">Never</span>';
-			$fmt   = get_option( 'date_format' ) . ' ' . get_option( 'time_format' );
-			$count = (int) get_user_meta( $user_id, self::LOGIN_COUNT, true );
-			$out   = esc_html( BFTD_Time::format( $fmt, $ts ) );
-			$out  .= '<br><span style="color:#787c82;font-size:12px;">' . esc_html( human_time_diff( $ts, time() ) ) . ' ago';
-			if ( $count ) $out .= ' &middot; ' . esc_html( number_format_i18n( $count ) ) . ' sign ins';
-			$out .= '</span>';
-			// Last active, when that is later than the sign in (1.223.2).
-			$seen = (int) get_user_meta( $user_id, self::LAST_SEEN, true );
-			if ( $seen > $ts + 60 ) $out .= '<br><span style="color:#50575e;font-size:12px;">Last active ' . esc_html( human_time_diff( $seen, time() ) ) . ' ago</span>';
-			return $out;
+			$ts = self::last_login( $user_id );
+			return $ts ? esc_html( BFTD_Time::format( $fmt, $ts ) ) : '<span style="color:#a7aaad;">Never</span>';
 		}
 
 		if ( 'bftd_students' === $column ) {
@@ -170,6 +191,7 @@ class BFTD_Access_Log {
 	}
 
 	public static function sortable( $columns ) {
+		$columns['bftd_created']    = 'registered';
 		$columns['bftd_last_login'] = 'bftd_last_login';
 		return $columns;
 	}
@@ -184,8 +206,8 @@ class BFTD_Access_Log {
 		if ( 'bftd_last_login' !== $query->get( 'orderby' ) ) return;
 		$query->set( 'meta_query', array(
 			'relation' => 'OR',
-			array( 'key' => self::LAST_LOGIN, 'compare' => 'NOT EXISTS' ),
-			array( 'key' => self::LAST_LOGIN, 'compare' => 'EXISTS' ),
+			array( 'key' => self::LAST_SEEN, 'compare' => 'NOT EXISTS' ),
+			array( 'key' => self::LAST_SEEN, 'compare' => 'EXISTS' ),
 		) );
 		$query->set( 'orderby', 'meta_value_num' );
 	}

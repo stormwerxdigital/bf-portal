@@ -11,7 +11,8 @@ require __DIR__ . '/wp-stubs.php';
 function get_user_meta($id, $k, $s = false) { return $GLOBALS['UMETA'][$id][$k] ?? ''; }
 function update_user_meta($id, $k, $v) { $GLOBALS['UMETA'][$id][$k] = $v; return true; }
 function get_current_user_id() { return $GLOBALS['NOW_USER']; }
-function get_userdata($id) { return $id ? (object) array('ID' => $id, 'user_login' => 'user' . $id) : false; }
+function get_userdata($id) { return $id ? (object) array('ID' => $id, 'user_login' => 'user' . $id, 'user_registered' => $GLOBALS['REG'] ?? '') : false; }
+function get_users($a) { return $GLOBALS['USERS_WITH_LOGIN'] ?? array(); }
 if (!function_exists('human_time_diff')) { function human_time_diff($a, $b) { $m = (int) round(abs($b - $a) / 60); return $m < 60 ? "$m mins" : round($m / 60) . ' hours'; } }
 if (!function_exists('number_format_i18n')) { function number_format_i18n($n) { return number_format((float) $n); } }
 if (!class_exists('BFTD_Time')) require dirname(__DIR__) . '/includes/class-bftd-time.php';
@@ -45,12 +46,28 @@ check(time() - 300 === (int) get_user_meta(9, $S, true), 'but not again within 1
 $GLOBALS['NOW_USER'] = 0; BFTD_Access_Log::record_seen();
 check(!isset($GLOBALS['UMETA'][0]), 'nothing for somebody signed out');
 
-echo "\nThe Users column:\n";
-$GLOBALS['UMETA'][9][$S] = time() - 2 * 3600;
+echo "\nTwo columns, each one thing (Karl, 1.223.3):\n";
+$GLOBALS['OPT']['date_format'] = 'F j, Y'; $GLOBALS['OPT']['time_format'] = 'g:i a';
+$cols = BFTD_Access_Log::add_columns(array('username' => 'Username'));
+check('Created' === ($cols['bftd_created'] ?? '') && 'Last login' === ($cols['bftd_last_login'] ?? '') && array_search('bftd_created', array_keys($cols)) < array_search('bftd_last_login', array_keys($cols)), 'Created, then Last login');
+$late = gmmktime(15, 30, 0, 11, 28, 2026);
+$GLOBALS['UMETA'][9] = array($L => gmmktime(18, 29, 0, 9, 8, 2026), $C => 3, $S => $late);
 $col = BFTD_Access_Log::render_column('', 'bftd_last_login', 9);
-check(false !== strpos($col, '3 sign ins') && 1 === preg_match('#<br><span[^>]*>Last active [^<]+ ago</span>#', $col), 'shows the last sign in and, under it, when the account was last active, got ' . strip_tags($col));
-$GLOBALS['UMETA'][10] = array($L => time() - 600, $C => 1, $S => time() - 600);
-check(false === strpos(BFTD_Access_Log::render_column('', 'bftd_last_login', 10), 'Last active'), 'no second line when last active is the sign in itself');
+check(esc_html(BFTD_Time::format('F j, Y g:i a', $late)) === $col, 'Last login is one date and time, the latest the account was signed in and using the site, got ' . $col);
+check(false === strpos($col, 'ago') && false === strpos($col, 'sign ins') && false === strpos($col, '<br>'), 'with no "ago", no count and no second line');
+$GLOBALS['UMETA'][10] = array($L => gmmktime(9, 0, 0, 10, 1, 2026), $C => 1);
+check(esc_html(BFTD_Time::format('F j, Y g:i a', gmmktime(9, 0, 0, 10, 1, 2026))) === BFTD_Access_Log::render_column('', 'bftd_last_login', 10), 'an account only ever signed in before shows that sign in');
+check(false !== strpos(BFTD_Access_Log::render_column('', 'bftd_last_login', 11), 'Never'), 'and one never signed in says Never');
+$GLOBALS['REG'] = '2026-08-28 03:52:00';
+check(esc_html(BFTD_Time::format('F j, Y g:i a', strtotime('2026-08-28 03:52:00 UTC'))) === BFTD_Access_Log::render_column('', 'bftd_created', 9), 'Created is when the account was made');
+$sort = BFTD_Access_Log::sortable(array());
+check('registered' === $sort['bftd_created'] && 'bftd_last_login' === $sort['bftd_last_login'], 'both sort');
+check(false !== strpos($src, "array( 'key' => self::LAST_SEEN, 'compare' => 'EXISTS' ),"), 'Last login sorts by the same time it shows');
+$GLOBALS['USERS_WITH_LOGIN'] = array(10);
+BFTD_Access_Log::backfill_seen();
+check($GLOBALS['UMETA'][10][$L] === $GLOBALS['UMETA'][10][$S], 'accounts last seen before this was kept get their last sign in as it, once');
+$GLOBALS['UMETA'][10][$S] = 5; BFTD_Access_Log::backfill_seen();
+check(5 === $GLOBALS['UMETA'][10][$S], 'and only once');
 
 echo $fail ? "\n$fail failure(s)\n" : "\nAll checks passed.\n";
 exit($fail ? 1 : 0);
