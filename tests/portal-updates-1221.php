@@ -42,7 +42,7 @@ check(array_search('grade_read', $keys) === array_search('form', $keys) + 1 && a
 
 echo "\nIntroductions:\n";
 $rl = BFTD_Schema::wordreading_intro();
-check(false !== strpos($rl, 'One grade level below a student&#8217;s enrolled grade is considered <em>below grade level</em> and two or more grade levels below are considered <em>well below grade level</em>.'), 'Reading grade level adds below and well below grade level');
+check(false !== strpos(strip_tags($rl), 'One grade level below a student&#8217;s enrolled grade is considered below grade level and two or more grade levels below are considered well below grade level.'), 'Reading grade level adds below and well below grade level');
 check(0 === strpos($rl, '<p>The San Diego Quick Assessment is used'), 'after the sentence it had');
 $w = BFTD_Schema::writing_intro();
 check(false !== strpos($w, 'If they were hesitant, the assessor helped them choose a topic') && false !== strpos($w, 'Our goal is always to build confidence, not pressure.'), 'Writing has Karl\'s wording (1.222.0)');

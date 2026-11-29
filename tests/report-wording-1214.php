@@ -12,8 +12,8 @@ function check($ok, $msg) { global $fail; if ($ok) echo "  ok  $msg\n"; else { e
 
 $a = BFTD_Schema::alphabet_intro();
 $am = BFTD_Schema::alphabet_method();
-check(1 === substr_count($am, 'This is the only tutoring activity that uses letter names.'), 'Writing the alphabet explains letter names, once, in How our method helps (1.222.0)');
-check(strpos($am, 'Measuring growth') < strpos($am, 'only tutoring activity that uses letter names'), 'after Measuring growth');
+check(1 === substr_count($am, 'only tutoring activity that uses letter names'), 'Writing the alphabet explains letter names, once, in How our method helps');
+check(strpos($am, 'Activity 70') < strpos($am, 'only tutoring activity that uses letter names'), 'after the paragraph on measuring growth at Activity 70 (1.223.0)');
 
 $src = file_get_contents(BFTD_PATH . 'includes/class-bftd-schema.php');
 check(false !== strpos($src, "'direction' => 'Directionality issue: the shape is right but the strokes went the wrong way',"), 'Counted as correct has the directionality row');

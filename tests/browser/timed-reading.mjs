@@ -20,7 +20,7 @@ const browser = await chromium.launch(launchOptions);
 
 for (const [which, mine, theirs] of [
   ['kinder',  ['Kindergarten word fluency assessment', 'we skip the paragraph reading', 'Minimum speed benchmarks',
-               '1-minute timed reading, unpracticed Kindergarten word list', '130 WPM, Grade 8', 'EBLI raises reading grade level',
+               '1-minute timed reading, unpracticed Kindergarten word list', '130 WPM, Grade 8 word list', 'EBLI raises reading grade level',
                'How our method helps'],
               ['Passage reading norms', 'EBLI builds fluency from the inside out', 'ORF* norm']],
   ['passage', ['Oral reading fluency isn', 'Passage reading norms for oral reading fluency', '1-minute timed reading, unpracticed grade-level passage',
@@ -59,9 +59,9 @@ execFileSync('php', [join(here, 'build-timed-editor.php')]);
   const page = await browser.newPage();
   await page.goto('file://' + join(here, 'timed-editor.html'));
   const cell = (tpl) => page.locator(`[data-tpl="${tpl}"]`).innerText();
-  check(await cell('{min_grade_line}') === '130 WPM, Grade 8', 'editor: the saved grade shows on load');
+  check(await cell('{min_grade_line}') === '130 WPM, Grade 8 word list', 'editor: the saved grade shows on load');
   await page.selectOption('[name="bftd[dxsec-4][min_grade]"]', 'grade-3');
-  check(await cell('{min_grade_line}') === '70 WPM, Grade 3', 'editor: picking Grade 3 shows 70 WPM at once, before a save');
+  check(await cell('{min_grade_line}') === '70 WPM, Grade 3 word list', 'editor: picking Grade 3 shows 70 WPM at once, before a save');
   await page.selectOption('[name="bftd[dxsec-4][min_grade]"]', '');
   check(await cell('{min_grade_line}') === '', 'editor: and clearing it empties the cell');
   await page.fill('[name="bftd[dxsec-4][kinder_score]"]', '22');
@@ -69,15 +69,15 @@ execFileSync('php', [join(here, 'build-timed-editor.php')]);
   check(await cell('{k_min_line}') === '30 WPM', 'editor: the Kindergarten minimum stays 30');
   await page.selectOption('[name="bftd[dxsec-4][norm]"]', 'grade-2');
   check(await cell('{norm_line}') === '100 WCPM, Grade 2', 'editor: the passage norm follows its dropdown too');
-  check(await cell('{score} WCPM{grade_read_comma}') === '40 WCPM', 'editor: the passage table keeps its own figure while the word list is chosen');
+  check(await cell('{score} WCPM{grade_read_comma}{grade_read_norm}') === '40 WCPM', 'editor: the passage table keeps its own figure while the word list is chosen');
   await page.fill('[name="bftd[dxsec-4][errors]"]', '19');
-  check(await cell('{score} WCPM{grade_read_comma}') === '30 WCPM', 'editor: and works it out again as the errors change');
+  check(await cell('{score} WCPM{grade_read_comma}{grade_read_norm}') === '30 WCPM', 'editor: and works it out again as the errors change');
   // The grade read, beside the figure, as soon as it is picked (Karl, 1.222.0).
   if (await page.locator('[name="bftd[dxsec-4][grade_read]"]').count()) {
     await page.selectOption('[name="bftd[dxsec-4][grade_read]"]', 'grade-3');
-    check(await cell('{score} WCPM{grade_read_comma}') === '30 WCPM, Grade 3', 'editor: picking the grade read shows it beside the WCPM at once');
+    check(await cell('{score} WCPM{grade_read_comma}{grade_read_norm}') === '30 WCPM, Grade 3 (Norm 112 WCPM)', 'editor: picking the grade read shows it and its norm beside the WCPM at once');
     await page.selectOption('[name="bftd[dxsec-4][grade_read]"]', '');
-    check(await cell('{score} WCPM{grade_read_comma}') === '30 WCPM', 'editor: and clearing it leaves the figure alone');
+    check(await cell('{score} WCPM{grade_read_comma}{grade_read_norm}') === '30 WCPM', 'editor: and clearing it leaves the figure alone');
   } else check(false, 'editor: the grade read dropdown is on the screen');
   await page.close();
 }

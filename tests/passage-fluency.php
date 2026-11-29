@@ -263,7 +263,7 @@ check(false !== strpos($kr, '1-minute timed reading, unpracticed Kindergarten wo
 foreach (array('Total WPM','Minimum WPM for Kindergarten','Minimum WPM for enrolled grade') as $h) {
   check(false !== strpos($kr, "<strong>$h</strong>"), "with a column for $h");
 }
-check(false !== strpos($kr, '<td>12</td><td>30 WPM</td><td>130 WPM, Grade 8</td>'), 'and the document\'s example reads 12, 30 WPM, 130 WPM Grade 8');
+check(false !== strpos($kr, '<td>12</td><td>30 WPM</td><td>130 WPM, Grade 8 word list</td>'), 'and the document\'s example reads 12, 30 WPM, 130 WPM Grade 8 word list (1.223.0)');
 check(false !== strpos($kr, 'WPM: words per minute'), 'with WPM spelled out');
 check('' === BFTD_Schema::score_table_html('dxsec-4', array('form'=>'kinder','min_grade'=>'grade-8'), 'kinder_results'),
   'a grade chosen with nothing read shows nothing');

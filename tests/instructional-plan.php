@@ -36,7 +36,7 @@ $f   = $sec['fields'];
 /* ---- the fields ---- */
 check('ticklist' === ($f['lines']['type'] ?? ''), 'the plan is a tick list');
 check('rows' === ($f['other']['type'] ?? '') && 'Other' === $f['other']['label'], 'with Other lines of the tutor\'s own');
-check(array('lines', 'other', 'body', 'frequency', 'duration') === array_keys($f), 'above the free text, which stays for old reports and anything else');
+check(array('lines', 'other', 'gaps', 'body', 'frequency', 'duration') === array_keys($f), 'above the gaps ticked (1.223.0) and the free text, which stays for old reports and anything else');
 check(array('lines', 'other') === ($sec['plan_list'] ?? null), 'and the report draws the two as one list');
 
 /* ---- the master list ---- */

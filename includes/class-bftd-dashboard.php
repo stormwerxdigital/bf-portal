@@ -784,6 +784,27 @@ class BFTD_Dashboard {
 	}
 
 	/** A single field, as the report renders it. Used by BFTD_Report_View. */
+	/**
+	 * The ticked sentences, group by group, and nothing for a group with
+	 * none ticked (Karl, 1.223.0: "ONLY what tutor selects is displayed").
+	 * [Name] is the student's first name, or "the student".
+	 */
+	public static function statements_html( $field, $value ) {
+		$on  = is_array( $value ) ? array_map( 'strval', $value ) : array();
+		$who = ! empty( $field['who'] ) ? esc_html( $field['who'] ) : 'the student';
+		$put = function ( $html ) use ( $who ) { return wp_kses_post( str_replace( '[Name]', $who, (string) $html ) ); };
+		$out = '';
+		foreach ( (array) $field['groups'] as $gid => $g ) {
+			$li = '';
+			foreach ( (array) $g['items'] as $ik => $text ) if ( in_array( $gid . ':' . $ik, $on, true ) ) $li .= '<li>' . $put( $text ) . '</li>';
+			if ( '' === $li ) continue;
+			if ( ! empty( $g['lead'] ) ) $out .= '<p>' . $put( $g['lead'] ) . '</p>';
+			$out .= '<ul class="statements">' . $li . '</ul>';
+			if ( ! empty( $g['after'] ) ) $out .= '<p>' . $put( $g['after'] ) . '</p>';
+		}
+		return $out;
+	}
+
 	/** A checklist row's note: the one always there (1.222.0), then the tutor's. */
 	public static function checklist_note( $field, $rid, $note ) {
 		$fixed = isset( $field['fixed_notes'][ $rid ] ) ? (string) $field['fixed_notes'][ $rid ] : '';
@@ -808,6 +829,11 @@ class BFTD_Dashboard {
 		// thing they introduce, and so does this.
 		if ( ! empty( $field['lede'] ) ) {
 			echo '<p class="lede">' . esc_html( (string) $value ) . '</p>';
+			return;
+		}
+
+		if ( 'statements' === $type ) {
+			echo self::statements_html( $field, $value );
 			return;
 		}
 

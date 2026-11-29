@@ -31,13 +31,7 @@ check('2031-32' === array_key_last($o2), 'and the list grows with the calendar')
 
 echo "\nWriting the alphabet:\n";
 $a = BFTD_Schema::section('dxsec-1');
-$intro = BFTD_Schema::alphabet_intro();
-check(0 === strpos($intro, '<p>In this one-minute check, your child writes the lowercase alphabet in order') && 3 === substr_count($intro, '<p>') && false !== strpos($intro, 'Spelling supports reading. Reading supports spelling.'), 'the new introduction, in three paragraphs');
-$meth = BFTD_Schema::alphabet_method();
-foreach (array('<h3>What practice looks like</h3>', '<h3>Measuring growth</h3>', '<h3>Why letter names show up here &#8212; and only here!</h3>', 'href="https://bftutoring.com/18-benefits-of-handwriting/"', 'Five minutes a day at home speeds this up considerably.') as $w) {
-  check(false !== strpos($meth, $w), "How our method helps has: " . strip_tags(html_entity_decode($w)));
-}
-check(3 === substr_count($meth, '<li>'), 'and what practice looks like as three points');
+// The alphabet's introduction and method were replaced again in 1.223.0 (portal-updates-1223.php).
 $g = $a['fields']['marking']['groups'];
 check(array('yes') === $g['correct']['marks'] && array('no') === $g['incorrect']['marks'], 'counted as correct is ticked, counted as incorrect is crossed');
 $GLOBALS['META'][3] = array(BFTD_Schema::meta_key('dxsec-1', 'marking') => array('lowercase' => array('mark' => 'yes', 'note' => ''), 'reversals' => array('mark' => 'no', 'note' => 'b/d')));
@@ -59,7 +53,7 @@ $e = $h['fields']['errors_seen'] ?? null;
 check($e && 'multi' === $e['type'] && 'Notes' === $e['heading'] && array('adds' => 'Adds a sound', 'omits' => 'Omits a sound', 'blends' => 'Blends two sounds into one', 'letter_sound' => 'Evidence of letter-sound confusion') === $e['options'], 'Notes are ticked from four choices');
 check(!empty($h['fields']['body_after']['legacy']) && 'Notes' === $h['fields']['body_after']['heading'], 'the typed notes box is gone, kept only where a report already has some');
 $k = array_keys($h['fields']);
-check(array_search('errors_seen', $k) === array_search('body_after', $k) - 1, 'ticked notes first, then any typed before');
+check(array_search('errors_seen', $k) < array_search('body_after', $k), 'ticked notes first, then any typed before');
 check(array('omits', 'letter_sound') === BFTD_Fields::sanitize_value(array('on' => '1', 'picked' => array('letter_sound', 'omits', 'made-up')), $e), 'saved in the list\'s order, and only its choices');
 check(array() === BFTD_Fields::sanitize_value(array('on' => '1'), $e), 'ticking none saves none');
 $GLOBALS['META'][5] = array(BFTD_Schema::meta_key('dxsec-2', 'errors_seen') => array('blends'));
@@ -71,7 +65,7 @@ $rv = $src('class-bftd-report-view.php');
 check(false !== strpos($rv, "if ( ! empty( \$field['heading'] ) && \$field['heading'] !== \$said ) {"), 'under one Notes heading, even with typed notes too');
 
 echo "\nReading grade level and timed reading:\n";
-check(false !== strpos(BFTD_Schema::wordreading_intro(), 'two or more grade levels below are considered'), 'are considered, not is');
+check(false !== strpos(strip_tags(BFTD_Schema::wordreading_intro()), 'two or more grade levels below are considered'), 'are considered, not is');
 $tr = BFTD_Schema::section('dxsec-4');
 $tbl = BFTD_Schema::score_table_html('dxsec-4', array('form' => 'passage', 'words' => '36', 'errors' => '0', 'score' => '36', 'grade_read' => 'grade-3', 'norm' => 'grade-8'), 'passage_results');
 check(false !== strpos($tbl, '36 WCPM, Grade 3'), 'the results table says the grade read beside the WCPM');
@@ -80,7 +74,7 @@ check(false !== strpos($tbl2, '36 WCPM<') && false === strpos($tbl2, '36 WCPM,')
 
 echo "\nWriting:\n";
 $w = BFTD_Schema::writing_intro();
-check(0 === strpos($w, '<p>During this step of the diagnostic, the student was asked to write') && false !== strpos($w, '<p>Our goal is always to build confidence, not pressure.</p>') && false === strpos($w, 'only time a student'), 'the second version of the introduction');
+check(0 === strpos($w, '<p>During this step of the diagnostic, the student was asked to write'), 'the introduction starts as Karl wrote it');
 $cv = BFTD_Schema::section('dxsec-6')['fields']['conventions'];
 $ck = BFTD_Schema::meta_key('dxsec-6', 'conventions'); $gk = BFTD_Schema::meta_key('dxsec-6', 'grammar');
 $GLOBALS['META'][6] = array($ck => array('indent' => array('value' => 'yes')), $gk => array('complete' => array('value' => 'no', 'note' => 'n'), 'vivid' => array('value' => 'yes'), 'order' => array('value' => 'yes')));

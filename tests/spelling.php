@@ -113,9 +113,9 @@ check('checklist' === $f['challenges']['type'], 'the challenges are a fixed list
 check('Challenges' === $f['challenges']['headings']['item'],
   'headed Challenges rather than Pattern');
 $rows = $f['challenges']['rows'];
-check(5 === count($rows), 'five of them');
+check(10 === count($rows), 'ten of them (1.223.0)');
 check(!isset($rows['blends']) && !in_array('puts blends together', $rows, true), 'with "puts blends together" removed, at Karl\'s direction');
-foreach (array('b/d reversals', 'omits spellings',
+foreach (array('Reversals: the final letter is mirrored or flipped. Common: b/d, p/q. Less common: n/u, s, z, j, J, N. Least common: e, g, k, a', 'omits spellings',
                'trouble with 2,3,4 letter spellings', 'inserts spellings',
                'spellings out of order') as $label) {
   check(in_array($label, $rows, true), "including \"$label\"");

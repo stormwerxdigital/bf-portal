@@ -46,11 +46,11 @@ $notes  = $dx1['body_after'];
 /* ---- it is there without anybody typing it ---- */
 check(!empty($body['shipped']), 'the section carries standing wording');
 $text = strip_tags($body['shipped']);
-check(false !== strpos($text, 'In this one-minute check, your child writes the lowercase alphabet in order'),
-  'which is the practice\'s own words (1.222.0)');
-check(false !== strpos($method['shipped'], 'https://bftutoring.com/18-benefits-of-handwriting/'),
-  'with the link out to 18 benefits of handwriting in How our method helps');
-check(3 === substr_count($body['shipped'], '<p>'), 'in three paragraphs (1.222.0)');
+check(false !== strpos($text, 'the student completed a one minute handwriting task'),
+  'which is the practice\'s own words (1.223.0)');
+check(false !== strpos($body['shipped'], '<strong>Correctly formed</strong>'),
+  'with Karl\'s bold (1.223.0)');
+check(11 === substr_count($body['shipped'], '<p>') && 3 === substr_count($body['shipped'], '<li>'), 'in eleven paragraphs and the three letter groups (1.223.0)');
 
 /* It says "the student", which is right for a girl, a boy and a grown adult
    learner without anybody editing it or a name being merged in. */
@@ -172,7 +172,7 @@ check(!empty($method['shipped']), 'and it is there without anybody typing it');
 $mt = strip_tags($method['shipped']);
 check(false === strpos($mt, 'Kaine'), 'with no child named in it');
 check(1 !== preg_match('/\b(he|she|his|her)\b/', $mt), 'and no pronoun that would be wrong for half of them');
-check(false !== strpos($mt, 'your child is ready'), 'it says "your child", as the introduction does (1.222.0)');
+check(false !== strpos($mt, 'the student is ready'), 'it says "the student", as the introduction does (1.223.0)');
 check(false !== strpos($mt, 'Activity 70'), 'and still says what it always said');
 
 /* Both standing halves behave the same way, because they are the same kind of
@@ -259,7 +259,7 @@ check(!isset($dx1_sample['method']),
 class BFTD_Settings_Absent {}
 BFTD_Fields::use_fixture(BFTD_Sample::get('diagnostic')['fields']);
 foreach (array(
-  'dxsec-1' => array('one-minute check', 'motor memory'),
+  'dxsec-1' => array('one minute handwriting task', 'motor memory'),
   'dxsec-2' => array('phoneme segmentation task',   'Short-term memory'),
 ) as $sid => $words) {
   $sec = BFTD_Schema::section($sid);

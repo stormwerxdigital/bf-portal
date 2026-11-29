@@ -760,7 +760,7 @@ class BFTD_Report_View {
 			// schema's, from the same lists the tables are drawn from.
 			if ( ! $meta ) $meta = BFTD_Schema::goal_line( $id, $v );
 
-			if ( ! $meta && $bench > 0 ) {
+			if ( ! $meta && $bench > 0 && empty( $section['hide_goal'] ) ) {
 				$meta = 'Goal ' . rtrim( rtrim( number_format( $bench, 2, '.', '' ), '0' ), '.' );
 				if ( ! empty( $section['unit'] ) ) $meta .= ' ' . $section['unit'];
 			}
@@ -1115,6 +1115,11 @@ class BFTD_Report_View {
 			}
 			// Notes ticked, then notes typed before the list: one Notes heading (1.222.0).
 			$said = ! empty( $field['heading'] ) ? $field['heading'] : '';
+			if ( 'statements' === $type ) {
+				$sid = class_exists( 'BFTD_CPT' ) ? (int) BFTD_CPT::student_id( $report ) : 0;
+				$nm  = $sid ? trim( (string) get_the_title( $sid ) ) : '';
+				$field['who'] = '' !== $nm ? self::first_name( $nm ) : '';
+			}
 			BFTD_Dashboard::report_field( $key, $field, $value );
 		}
 		if ( ! empty( $section['chart'] ) ) echo BFTD_Dashboard::report_chart( $section['chart'], $report, $id );

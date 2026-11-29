@@ -132,6 +132,29 @@ class BFTD_Fields {
 		return ( null === $fallback ) ? $val : $fallback;
 	}
 
+	/**
+	 * What a statements field keeps: "group:item" keys the field offers, in
+	 * its order, and no more than one from a choose-one group.
+	 */
+	public static function clean_statements( $raw, $field ) {
+		$raw    = is_array( $raw ) ? $raw : array();
+		$picked = array_map( 'strval', (array) ( $raw['picked'] ?? array() ) );
+		foreach ( (array) ( $raw['one'] ?? array() ) as $v ) $picked[] = (string) $v;
+		$out = array();
+		foreach ( (array) $field['groups'] as $gid => $g ) {
+			$n = 0;
+			foreach ( array_keys( (array) $g['items'] ) as $ik ) {
+				$k = $gid . ':' . $ik;
+				if ( ! in_array( $k, $picked, true ) ) continue;
+				if ( ! empty( $g['one'] ) && $n ) continue;
+				// A choose-one group takes its radio first, a stray tick after.
+				if ( ! empty( $g['one'] ) && ! empty( $raw['one'][ $gid ] ) && $k !== (string) $raw['one'][ $gid ] && in_array( (string) $raw['one'][ $gid ], array_map( function ( $i ) use ( $gid ) { return $gid . ':' . $i; }, array_keys( (array) $g['items'] ) ), true ) ) continue;
+				$out[] = $k; $n++;
+			}
+		}
+		return $out;
+	}
+
 	/** A checklist's answers with those still saved in the list it took over. */
 	public static function merged( $post_id, $section_id, $field, $val ) {
 		$old = get_post_meta( $post_id, BFTD_Schema::meta_key( $section_id, $field['merge_from'] ), true );
@@ -730,6 +753,36 @@ class BFTD_Fields {
 					echo '<input type="time" id="' . esc_attr( $id ) . '" name="' . $name . '" value="' . esc_attr( (string) $value ) . '">';
 					break;
 
+				case 'statements':
+					// Sentences the family reads only when ticked (Karl, 1.223.0).
+					// A choose-one group is radios with Not chosen first; the rest
+					// are tick boxes. Always posts, so clearing them all is saved.
+					$on = is_array( $value ) ? array_map( 'strval', $value ) : array();
+					echo '<input type="hidden" name="' . $name . '[on]" value="1"><div class="bftd-statements" id="' . esc_attr( $id ) . '">';
+					foreach ( (array) $field['groups'] as $gid => $g ) {
+						$one = ! empty( $g['one'] );
+						echo '<p class="bftd-st-group"><strong>' . esc_html( $g['title'] ) . '</strong> <span class="description">(' . ( $one ? 'choose one' : 'check all that apply' ) . ')</span></p>';
+						if ( ! empty( $g['lead'] ) ) echo '<p class="description">' . wp_kses_post( $g['lead'] ) . '</p>';
+						echo '<ul class="bftd-ticks">';
+						$any = false;
+						foreach ( array_keys( (array) $g['items'] ) as $ik ) if ( in_array( $gid . ':' . $ik, $on, true ) ) $any = true;
+						if ( $one ) {
+							$nid = $id . '_' . sanitize_key( $gid ) . '_none';
+							echo '<li><input type="radio" id="' . esc_attr( $nid ) . '" name="' . $name . '[one][' . esc_attr( $gid ) . ']" value=""' . checked( $any, false, false ) . '> <label for="' . esc_attr( $nid ) . '">Not chosen</label></li>';
+						}
+						foreach ( (array) $g['items'] as $ik => $text ) {
+							$v   = $gid . ':' . $ik;
+							$oid = $id . '_' . sanitize_key( $gid . '_' . $ik );
+							$nm  = $one ? $name . '[one][' . esc_attr( $gid ) . ']' : $name . '[picked][]';
+							echo '<li><input type="' . ( $one ? 'radio' : 'checkbox' ) . '" id="' . esc_attr( $oid ) . '" name="' . $nm . '" value="' . esc_attr( $v ) . '"' . checked( in_array( $v, $on, true ), true, false ) . '>'
+								. ' <label for="' . esc_attr( $oid ) . '">' . wp_kses_post( $text ) . '</label></li>';
+						}
+						echo '</ul>';
+						if ( ! empty( $g['after'] ) ) echo '<p class="description">' . wp_kses_post( $g['after'] ) . '</p>';
+					}
+					echo '</div>';
+					break;
+
 				case 'multi':
 					// Tick as many as apply (1.222.0). Always posts, so ticking
 					// none is saved as none.
@@ -1179,7 +1232,7 @@ class BFTD_Fields {
 								<span class="bftd-cl-fixed"><?php echo esc_html( $fixed ); ?></span>
 							<?php endif; ?>
 						<input type="text" name="<?php echo $name; ?>[<?php echo esc_attr( $rid ); ?>][note]"
-							value="<?php echo esc_attr( $note ); ?>" placeholder="<?php echo '' !== $fixed ? 'Your note (optional)' : 'Optional note'; ?>">
+							value="<?php echo esc_attr( $note ); ?>" placeholder="<?php echo esc_attr( isset( $field['placeholders'][ $rid ] ) ? $field['placeholders'][ $rid ] : ( '' !== $fixed ? 'Your note (optional)' : 'Optional note' ) ); ?>">
 						</span>
 					</div>
 				<?php endforeach; ?>
@@ -1779,6 +1832,8 @@ class BFTD_Fields {
 				return wp_kses_post( $raw );
 			case 'textarea':
 				return sanitize_textarea_field( $raw );
+			case 'statements':
+				return self::clean_statements( $raw, $field );
 			case 'multi':
 				// Only choices the field offers, in the order it offers them.
 				$picked = array_map( 'strval', (array) ( is_array( $raw ) ? ( $raw['picked'] ?? array() ) : array() ) );

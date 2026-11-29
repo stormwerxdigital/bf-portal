@@ -253,10 +253,21 @@ class BFTD_Schema {
 	 * to this and nothing else.
 	 */
 	public static function alphabet_intro() {
-		// Karl, 1.222.0.
-		return '<p>In this one-minute check, your child writes the lowercase alphabet in order, as many times through as they can. Their tutor doesn&#8217;t help, but your child is free to say the alphabet aloud to keep their place.</p>'
-			. '<p>The goal: 40 correctly formed lowercase letters in one minute: the full alphabet once, then a through n.</p>'
-			. '<p>Simple as it looks, this task shows how easily your child&#8217;s brain can recall and produce letters. When letter formation isn&#8217;t automatic, the effects go beyond slow handwriting. Every letter takes effort, and that effort competes with the thinking your child needs for spelling and writing. And those skills don&#8217;t stand alone. Spelling supports reading. Reading supports spelling.</p>';
+		// Karl, 1.223.0, with his bold.
+		return '<p>As part of the assessment, the student completed a one minute handwriting task where they were asked to print the lowercase alphabet in order from a to z as quickly and accurately as possible. Simple as it looks, this task reveals how easily the brain can access and produce letters, an ability closely connected to reading fluency, comprehension and overall literacy development.</p>'
+			. '<p>When letter formation is automatic, with muscle memory handling each stroke consistently and correctly, it stops competing for cognitive resources, freeing the brain for reading, spelling, writing and comprehension. When it is not, the effects go beyond slow handwriting. Slow, effortful letter production makes reading, spelling and writing harder too.</p>'
+			. '<p>In fact, there is a direct correlation between oral reading fluency and printing 40 lowercase letters of the alphabet (a to z plus a to n) in one minute.</p>'
+			. '<p><strong>Goal of the one minute timing</strong>: 40 correctly formed lowercase letters per minute, a to z plus a to n.</p>'
+			. '<p><strong>Correctly formed</strong> means each letter starts in the same place and moves in the same direction every time: <strong>top to bottom, left to right</strong>. It&#8217;s a simple standard. Held to consistently, it builds automaticity and prevents reversals.</p>'
+			. '<p>Letters fall into three groups:</p>'
+			. '<ul><li><strong>Stick letters</strong> start with a short or tall downstroke, like a fireman&#8217;s pole, then move left to right for the rest of the shape: b, h, i, j, k, l, m, n, p, r, t, u.</li>'
+			. '<li><strong>Rainbow letters</strong> start with a curve over the top, the way c begins: a, c, d, f, g, o, q, s.</li>'
+			. '<li><strong>Slide letters</strong> start with a left-to-right slide: e, v, w, x, y, z.</li></ul>'
+			. '<p><strong>Why top to bottom?</strong> Pulling the pencil down toward the body is easier to control than pushing it up. Pull strokes are steadier and more accurate, especially for small hands that are still developing. Starting at the top also means the letter ends on the baseline, which anchors it to the line.</p>'
+			. '<p><strong>Why left to right?</strong> English is read and written left to right. Ending each stroke on the right leaves the hand where the next letter begins. That means less backtracking, less lifting and an easier move to cursive later.</p>'
+			. '<p><strong>Why consistency matters most.</strong> When a letter starts at the same point and moves the same way every time, the motor pattern becomes automatic. Research on handwriting fluency, much of it by Steve Graham, links that automaticity to longer, better-quality writing. Stroke direction matters mainly because a fixed starting point is what makes automaticity possible.</p>'
+			. '<p>Consistency also guards against reversals. A child who always starts b with a tall downstroke (a bat) and d with a c-shape (a doorknob) is less likely to mix them up. The motor plan does the remembering.</p>'
+			. '<p><strong>During the assessment students work unassisted</strong> but are free to recite the alphabet to themselves. Along with letter formation, the tutor may also note posture and pencil grip, since both affect how easily a student can write over longer stretches.</p>';
 	}
 
 	/**
@@ -276,7 +287,7 @@ class BFTD_Schema {
 	 */
 	public static function segmenting_intro() {
 		// Karl, 1.222.0.
-		return '<p>During this step of the diagnostic, your child completed a phoneme segmentation task, which means breaking a spoken word into its individual sounds, or phonemes. Reading and spelling are built on sounds, not letter names, and that&#8217;s why phoneme segmentation is one of the strongest predictors of early reading and spelling success.</p>'
+		return '<p>During this step of the diagnostic, your child completed a phoneme segmentation task, which means breaking a spoken word into its individual sounds, or phonemes. Reading and spelling are built on sounds, not letter names, and that&#8217;s why <strong>phoneme segmentation is one of the strongest predictors of early reading and spelling success.</strong></p>'
 			. '<p>The word cat, for example, has three sounds: /k/ /a/ /t/. The goal is to hear and say each sound separately, without adding a sound, leaving one out, or blending two into one (e.g., /ka/ /t/).</p>'
 			. '<p>This skill supports both reading and spelling. Students use it to break words apart so they can spell them accurately, and it&#8217;s closely tied to blending sounds together to read unfamiliar words. When it&#8217;s weak, children often guess at words instead of decoding them, or leave sounds out when they spell.</p>'
 			. '<p>The task is done orally, with no letters involved, so it tells us whether a student can hear and work with sounds on their own.</p>';
@@ -298,7 +309,7 @@ class BFTD_Schema {
 	 */
 	public static function wordreading_intro() {
 		return '<p>The San Diego Quick Assessment is used to determine a student&#8217;s approximate reading grade level, which then sets the grade level of the passage used in the oral reading fluency step.</p>'
-			. '<p>One grade level below a student&#8217;s enrolled grade is considered <em>below grade level</em> and two or more grade levels below are considered <em>well below grade level</em>.</p>';
+			. '<p><strong>One grade level below</strong> a student&#8217;s enrolled grade is considered <strong><em>below grade level</em></strong> and <strong>two or more grade levels below</strong> are considered <strong><em>well below grade level</em></strong>.</p>';
 	}
 
 	public static function wordreading_method() {
@@ -826,9 +837,42 @@ class BFTD_Schema {
 	}
 
 	public static function writing_intro() {
-		// Karl, 1.222.0, the second of the two versions in his document.
-		return '<p>During this step of the diagnostic, the student was asked to write a sentence or a short paragraph, depending on their comfort level and ability. If they were hesitant, the assessor helped them choose a topic, something that interested them and felt manageable. If the task became stressful, the assessor paused for a brain break or moved on to the next step.</p>'
-			. '<p>Our goal is always to build confidence, not pressure.</p>';
+		// Karl, 1.223.0, with his bold.
+		return '<p>During this step of the diagnostic, the student was asked to write a sentence or a short paragraph, depending on their comfort level and ability. This is the only time we ask a student to write without helping them correct their work. <strong>Immediate feedback is central to how we teach</strong> reading, spelling, and writing &#8212; so this sample shows what they can do on their own.</p>'
+			. '<p>If they were hesitant, the assessor helped them choose a topic, something that interested them and felt manageable. If the task became stressful, the assessor paused for a brain break or moved on to the next step.</p>'
+			. '<p><strong>Our goal is always to build confidence, not pressure.</strong></p>';
+	}
+
+	/** How the student came across, the same list in every step's notes. */
+	public static function behaviour_group() {
+		return array( 'title' => 'Behaviour', 'items' => array(
+			'eager'     => 'The student was <strong>eager</strong>. They were keen to start and willing to try.',
+			'polite'    => 'The student was <strong>polite and cooperative</strong>. They followed directions and worked well with the tutor.',
+			'hesitant'  => 'The student was <strong>hesitant</strong>. They held back because of nervousness, doubt, or low confidence. This is common when a student is shy, new to the tutor, or feeling the pressure of testing.',
+			'reluctant' => 'The student was <strong>reluctant</strong>. &#8220;I don&#8217;t want to.&#8221; The student resisted or showed little interest, even when able to do the task.',
+			'refused'   => 'The student <strong>openly refused</strong> or pushed back against directions.',
+		) );
+	}
+
+	/** Reading speed against the enrolled grade, one of four. */
+	public static function speed_group() {
+		return array( 'title' => 'Reading speed', 'one' => true, 'items' => array(
+			'above' => 'The student&#8217;s reading speed is above their enrolled grade-level benchmark.',
+			'at'    => 'The student&#8217;s reading speed is at their enrolled grade-level benchmark.',
+			'one'   => 'The student&#8217;s reading speed is about one grade below their enrolled grade-level benchmark.',
+			'two'   => 'The student&#8217;s reading speed is two or more grades below their enrolled grade-level benchmark.',
+		) );
+	}
+
+	/** A Notes tick list: only what is ticked reaches the family. */
+	public static function statements_field( $groups, $extra = array() ) {
+		return array_merge( array(
+			'type'    => 'statements',
+			'label'   => 'Notes',
+			'heading' => 'Notes',
+			'help'    => 'Only what you tick is shown to the family, in the preview and on the report.',
+			'groups'  => $groups,
+		), $extra );
 	}
 
 	public static function writing_method() {
@@ -836,18 +880,11 @@ class BFTD_Schema {
 	}
 
 	public static function alphabet_method() {
-		// Karl, 1.222.0.
-		return '<p>Handwriting isn&#8217;t just about neatness &#8212; it&#8217;s about motor memory. With repeated, correct practice, the brain builds a plan for forming each letter. Eventually writing runs on autopilot, and your child&#8217;s mental energy is freed up for reading, spelling, writing and comprehension.</p>'
-			. '<p><a href="https://bftutoring.com/18-benefits-of-handwriting/" target="_blank" rel="noopener">18 benefits of handwriting</a></p>'
-			. '<h3>What practice looks like</h3>'
-			. '<ul><li>Fewer than 40 letters: 1&#8211;5 minutes of handwriting practice in every session until the goal is met.</li>'
-			. '<li>40 letters, but some formed incorrectly: practice targets the specific letters that need work. Old habits take deliberate practice to replace.</li>'
-			. '<li>All lowercase letters formed accurately from memory: after a student can form all of the letters a-z correctly we add a metronome to build a steady, automatic rhythm.</li></ul>'
-			. '<p>Five minutes a day at home speeds this up considerably.</p>'
-			. '<h3>Measuring growth</h3>'
-			. '<p>At Activity 70, the midpoint of instruction, or sooner if your child is ready, we repeat the one-minute check. Once your child writes 40 letters a minute, in order, all lowercase, and correctly formed, alphabet practice is complete.</p>'
-			. '<h3>Why letter names show up here &#8212; and only here!</h3>'
-			. '<p>This is the only tutoring activity that uses letter names. Letter names have their uses &#8212; alphabetizing, for one &#8212; just not in learning to read and spell. A letter&#8217;s name doesn&#8217;t tell you its sound: b is &#8220;bee,&#8221; but it never says /bee/. Going straight from sound to letter, with no letter name in between, lightens the load for a struggling reader and matches the way the brain learns to read and spell.</p>';
+		// Karl, 1.223.0, with his bold.
+		return '<p>The goal of handwriting instruction is not just legibility. It is <strong>motor memory</strong> that frees up brainpower for thinking, understanding and learning. With repeated, correct practice the brain builds a <strong>motor plan</strong> for how to write letters and words, until a student can focus on <strong>what they want to say or read</strong> rather than on how to form the words.</p>'
+			. '<p><strong>One to five minutes of each session</strong> is dedicated to strengthening handwriting. Once the student can form all lowercase letters accurately from memory, a metronome is introduced to help them develop a steady, automatic rhythm.</p>'
+			. '<p>After the midpoint of instruction, at Activity 70, or earlier if the student is ready, we repeat the one minute alphabet writing check to measure growth. If the student meets the criteria of 40 letters per minute, written in order, all lowercase and formed top to bottom and left to right, no further alphabet writing practice is needed.</p>'
+			. '<p><strong>Alphabet handwriting practice is the only tutoring activity that uses letter names.</strong> Letter names have a purpose, just not in teaching reading or spelling. Letters rarely say their names. For reading and spelling, the brain works with sounds, not letter names. Mapping sounds straight to their symbols, without the detour through letter names, is critical for struggling readers. It lightens the mental load.</p>';
 	}
 
 	/**
@@ -933,6 +970,15 @@ class BFTD_Schema {
 					: $norms[ $chosen ]['wcpm'] . ' WCPM, ' . $norms[ $chosen ]['label'] );
 		}
 
+		// The norm for the grade of the passage read, in brackets after it:
+		// "52 WCPM, Grade 2 (Norm 100 WCPM)" (Karl, 1.223.0). Nothing where
+		// no grade is chosen or the grade has no published norm.
+		if ( isset( $section['fields']['grade_read'] ) ) {
+			$norms = self::fluency_norms();
+			$read  = isset( $values['grade_read'] ) ? (string) $values['grade_read'] : '';
+			$swap['{grade_read_norm}'] = ( isset( $norms[ $read ] ) && null !== $norms[ $read ]['wcpm'] ) ? ' (Norm ' . $norms[ $read ]['wcpm'] . ' WCPM)' : '';
+		}
+
 		// The word list's minimums: Kindergarten's, which is fixed, and the
 		// enrolled grade's, which the tutor chose.
 		if ( isset( $section['fields']['min_grade'] ) ) {
@@ -940,7 +986,7 @@ class BFTD_Schema {
 			$chosen = isset( $values['min_grade'] ) ? (string) $values['min_grade'] : '';
 			$swap['{k_min_line}']     = $mins['k']['wpm'] . ' WPM';
 			$swap['{min_grade_line}'] = isset( $mins[ $chosen ] )
-				? $mins[ $chosen ]['wpm'] . ' WPM, ' . $mins[ $chosen ]['label'] : '';
+				? $mins[ $chosen ]['wpm'] . ' WPM, ' . $mins[ $chosen ]['label'] . ' word list' : '';   // "word list", Karl 1.223.0
 		}
 
 		return $swap;
@@ -1423,6 +1469,20 @@ class BFTD_Schema {
 
 			'images' => array( 'type' => 'gallery', 'label' => 'Work samples' ),
 
+			// What the tutor saw, ticked (Karl, 1.223.0), then in their own words.
+			'notes_picks' => self::statements_field( array(
+				'behaviour' => self::behaviour_group(),
+				'idea'      => array( 'title' => 'Coming up with an idea', 'one' => true, 'items' => array(
+					'own'      => 'The student came up with their own idea, without help.',
+					'prompted' => 'The student came up with an idea after some prompting.',
+					'unable'   => 'The student was not able to come up with an idea, even with support.',
+				) ),
+				'support'   => array( 'title' => 'Support', 'items' => array(
+					'starter'  => 'The student responded to suggested topics and wrote from a dictated sentence-starter.',
+					'no_help'  => 'Offering sentence starters didn&#8217;t make it any easier.',
+				) ),
+			) ),
+
 			'body_after' => array(
 				'type'    => 'rich',
 				'label'   => 'Notes',
@@ -1458,6 +1518,9 @@ class BFTD_Schema {
 		// The card also gives the individual spellings, out of however many
 		// this word list has (Laurel, 1.166).
 		$s['dxsec-5']['card_also']       = array( 'key' => 'spellings', 'of' => 'spellings_of', 'label' => 'individual spellings correct' );
+		// The card's "Goal 25 words correct" is not the goal: the test is
+		// there to find gaps, not to get them all (Karl, 1.223.0).
+		$s['dxsec-5']['hide_goal']       = true;
 		$s['dxsec-5']['fields']          = array(
 			'word_list' => array(
 				'type'    => 'select',
@@ -1521,17 +1584,27 @@ class BFTD_Schema {
 					'no'  => 'No',
 					'na'  => 'N/A',
 				),
+				// Karl, 1.223.0: reversals spelled out, inserts after omits, and
+				// five more at the bottom. "puts blends together" was removed earlier.
 				'rows'     => array(
-					'reversals' => 'b/d reversals',
+					'reversals' => 'Reversals: the final letter is mirrored or flipped. Common: b/d, p/q. Less common: n/u, s, z, j, J, N. Least common: e, g, k, a',
 					'omits'     => 'omits spellings',
-					// "puts blends together" removed at Karl's direction.
-					'multi'     => 'trouble with 2,3,4 letter spellings',
 					'inserts'   => 'inserts spellings',
+					'multi'     => 'trouble with 2,3,4 letter spellings',
 					'order'     => 'spellings out of order',
+					'in_order'  => 'consistently wrote sounds in the correct order from left to right',
+					'conventions' => 'trouble with spelling conventions, e.g. when to double FLSZ at the end of a word, how to spell /k/ at the beginning, middle, and end of a word; how to spell /ch/ and /j/ at the end, etc.',
+					'rules'     => 'trouble with spelling rules: e.g. regular plurals, doubling rule, change Y rule, drop silent e rule',
+					'affixes'   => 'trouble with affixes (prefixes and/or suffixes)',
+					'matches_sounds' => 'spelling errors consistent with results in the &#8220;hearing sounds in words&#8221; assessment',
 				),
+				'placeholders' => array( 'reversals' => 'Specify reversal(s)' ),
 			),
 
 			'images' => array( 'type' => 'gallery', 'label' => 'Work samples' ),
+
+			// What the tutor saw, ticked (Karl, 1.223.0), then in their own words.
+			'notes_picks' => self::statements_field( array( 'behaviour' => self::behaviour_group() ) ),
 
 			'body_after' => array(
 				'type'    => 'rich',
@@ -1641,6 +1714,8 @@ class BFTD_Schema {
 							'bottom_up' => 'Letters formed from bottom to top, provided the finished letter is correct',
 							'capitals'  => 'Capital letters, because the number of letters written correctly is what matters for handwriting fluency',
 							'direction' => 'Directionality issue: the shape is right but the strokes went the wrong way',
+							// Karl, 1.223.0.
+							'omitted'   => 'Omitted letter(s)',
 						),
 					),
 					'incorrect' => array(
@@ -1679,6 +1754,17 @@ class BFTD_Schema {
 			// the result it is evidence for, and ahead of the notes a tutor
 			// writes about it, because they are describing what is above.
 			'images'     => array( 'type' => 'gallery', 'label' => 'Work samples' ),
+
+			// What the tutor saw, ticked (Karl, 1.223.0), then in their own words.
+			'notes_picks' => self::statements_field( array(
+				'benchmark' => array( 'title' => 'Benchmark', 'one' => true, 'items' => array(
+					'well_below' => 'The student performed <strong>well below</strong> the benchmark of 40 correctly formed lower-case letters in one minute.',
+					'below'      => 'The student performed <strong>below</strong> the benchmark of 40 correctly formed lower-case letters in one minute.',
+					'achieved'   => 'The student <strong>achieved</strong> the benchmark of 40 correctly formed lower-case letters in one minute.',
+					'surpassed'  => 'The student <strong>surpassed</strong> the benchmark of 40 correctly formed lower-case letters in one minute.',
+				) ),
+				'behaviour' => self::behaviour_group(),
+			) ),
 
 			'body_after' => array(
 				'type'    => 'rich',
@@ -1773,6 +1859,8 @@ class BFTD_Schema {
 				),
 				'help'    => 'Tick everything you saw. Shown under the results.',
 			),
+			// How the student came across, ticked (Karl, 1.223.0).
+			'notes_picks' => self::statements_field( array( 'behaviour' => self::behaviour_group() ) ),
 			// Typed before the list: kept, and shown only where a report has some.
 			'body_after' => array(
 				'type'    => 'rich',
@@ -1880,6 +1968,17 @@ class BFTD_Schema {
 			),
 
 			'images' => array( 'type' => 'gallery', 'label' => 'Work samples' ),
+
+			// What the tutor saw, ticked (Karl, 1.223.0), then in their own words.
+			'notes_picks' => self::statements_field( array(
+				'level' => array( 'title' => 'Reading grade level', 'one' => true, 'items' => array(
+					'at'    => 'The student reads words independently at grade level.',
+					'above' => 'The student reads words independently above grade level.',
+					'one'   => 'The student reads words independently about one grade below their current grade.',
+					'two'   => 'The student reads words independently two or more grades below their current grade.',
+				) ),
+				'behaviour' => self::behaviour_group(),
+			) ),
 
 			'body_after' => array(
 				'type'    => 'rich',
@@ -2019,7 +2118,7 @@ class BFTD_Schema {
 				'title'    => '1-minute timed reading, unpracticed grade-level passage',
 				'derived_note' => 'Drawn from the figures above. Nothing here is typed.',
 				'head'     => array( 'Total words read', 'Errors', 'WCPM (words correct per minute)', 'End of year ORF norm for enrolled grade' ),
-				'rows'     => array( array( '{words}', '{errors}', '{score} WCPM{grade_read_comma}', '{norm_line}' ) ),
+				'rows'     => array( array( '{words}', '{errors}', '{score} WCPM{grade_read_comma}{grade_read_norm}', '{norm_line}' ) ),
 			),
 			'passage_note' => array(
 				'type'  => 'reference',
@@ -2061,6 +2160,23 @@ class BFTD_Schema {
 			),
 
 			'images' => array( 'type' => 'gallery', 'label' => 'Work samples' ),
+
+			// What the tutor saw, ticked (Karl, 1.223.0), then in their own words.
+			'notes_passage' => self::statements_field( array(
+				'behaviour' => self::behaviour_group(),
+				'sounded'   => array( 'title' => 'How it sounded', 'items' => array(
+					'smooth'    => 'The student read smoothly and evenly, with expression, and paused naturally at punctuation.',
+					'pauses'    => 'The student did not always pause at punctuation, such as periods and commas.',
+					'flat'      => 'The student read word by word, in a flat voice, without natural expression.',
+					'skipped'   => 'The student skipped words they couldn&#8217;t read quickly, as instructed.',
+					'corrected' => 'The student stopped several times to correct themselves, even though they were asked to skip words they couldn&#8217;t read quickly. This shows they&#8217;re checking their own reading, but it slowed their pace.',
+				) ),
+				'speed'     => self::speed_group(),
+			), array( 'form' => 'passage', 'label' => 'Notes, timed passage reading' ) ),
+			'notes_kinder' => self::statements_field( array(
+				'behaviour' => self::behaviour_group(),
+				'speed'     => self::speed_group(),
+			), array( 'form' => 'kinder', 'label' => 'Notes, Kindergarten word list' ) ),
 
 			'body_after' => array(
 				'type'    => 'rich',
@@ -2194,6 +2310,25 @@ class BFTD_Schema {
 				'other'     => array( 'type' => 'rows', 'label' => 'Other', 'add_label' => 'Add a line',
 					'columns' => array( 'item' => array( 'type' => 'text', 'label' => 'Line' ) ),
 					'help' => 'Anything this plan needs that the list does not have. Shown after the ticked lines.' ),
+				// The gaps found, ticked; [Name] is the student's first name (Karl, 1.223.0).
+				'gaps'      => self::statements_field( array(
+					'gaps' => array(
+						'title' => 'Gaps to target',
+						'lead'  => '<strong>The gaps identified in [Name]&#8217;s assessment are specific and connected, so instruction can target them directly and progress in one area supports the others:</strong>',
+						'after' => '<strong>These are highly teachable skills, and [Name]&#8217;s willingness to engage gives us a strong starting point. As [Name] sees progress, confidence follows, and starting new tasks gets easier.</strong>',
+						'items' => array(
+							'letters'   => 'Letter formation and writing the alphabet automatically',
+							'sounds'    => 'Hearing each individual sound in a word',
+							'words'     => 'Reading words accurately at grade level',
+							'fluency'   => 'Oral reading fluency at grade level',
+							'multi'     => 'Sounds spelled with two, three or four letters (like <em>igh</em> or <em>eigh</em>)',
+							'endings'   => 'Spelling word endings and suffixes',
+							'rules'     => 'Spelling rules (<em>like dropping the silent e before -ing</em>)',
+							'applying'  => 'Applying spelling rules in their own writing',
+							'writing'   => 'Writing sentences and paragraphs',
+						),
+					),
+				), array( 'label' => 'Gaps to target', 'heading' => '', 'help' => 'Only what you tick is shown to the family, with the sentences above and below it. [Name] is filled in with the student\'s first name.' ) ),
 				'body'      => array( 'type' => 'rich', 'label' => 'Instructional plan' ),
 				'frequency' => array( 'type' => 'text', 'label' => 'Recommended frequency' ),
 				'duration'  => array( 'type' => 'text', 'label' => 'Expected duration' ),
