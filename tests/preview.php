@@ -110,7 +110,7 @@ $view_src = file_get_contents(BFTD_PATH . 'includes/class-bftd-report-view.php')
 $a = strpos($view_src, "\tprivate static function meter_tone(");
 $b = strpos($view_src, "\t/**\n\t * The four figures across the top");
 eval('class TonePeek {' . substr($view_src, $a, $b - $a) . '}');
-$tm = new ReflectionMethod('TonePeek', 'meter_tone'); $tm->setAccessible(true);
+$tm = new ReflectionMethod('TonePeek', 'meter_tone');
 
 BFTD_Fields::use_fixture($dx['fields']);
 $tones = array();
@@ -196,7 +196,6 @@ BFTD_Skills::clear_fixture();
    programme. */
 $with = 0;
 $acts_lib = (new ReflectionMethod('BFTD_Sample', 'sample_activities'));
-$acts_lib->setAccessible(true);
 
 $reached = array();
 foreach ($acts_lib->invoke(null) as $a) foreach ((array) $a['skills'] as $sid) $reached[$sid] = true;
@@ -227,7 +226,7 @@ check(count($lessons) === 17, 'the progress sample carries sixteen taught sessio
    every report that ever used it. (The family's report shows the name alone;
    the track and the number are how a tutor finds one in a library of two
    hundred and eighty.) */
-$lib = new ReflectionMethod('BFTD_Sample', 'sample_activities'); $lib->setAccessible(true);
+$lib = new ReflectionMethod('BFTD_Sample', 'sample_activities');
 $library = $lib->invoke(null);
 
 $dates = array(); $used = array(); $acts = 0; $stray = array();

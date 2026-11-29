@@ -41,7 +41,7 @@ require BFTD_PATH . 'includes/class-bftd-threads.php';
 $fail = 0;
 function check($ok, $msg) { global $fail; if ($ok) echo "  ok  $msg\n"; else { echo "FAIL  $msg\n"; $fail++; } }
 function msg($id, $parent, $user) { $GLOBALS['COMMENTS'][$id] = (object) array('comment_ID' => $id, 'comment_parent' => $parent, 'user_id' => $user, 'comment_type' => BFTD_Threads::TYPE); }
-$notify = new ReflectionMethod('BFTD_Threads', 'notify'); $notify->setAccessible(true);
+$notify = new ReflectionMethod('BFTD_Threads', 'notify');
 function reply($thread, $by) { global $notify; $GLOBALS['SENT'] = array(); $GLOBALS['NOTED'] = array(); $notify->invoke(null, $thread, 999, 60, 'reading', $by, 'Thanks for asking.'); }
 
 /* Mum asks; the tutor replies. */

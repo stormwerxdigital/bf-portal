@@ -244,7 +244,7 @@ foreach (array('dxsec-1','dxsec-2','dxsec-3','dxsec-4','dxsec-5','dxsec-6') as $
    The chart is a fixture, and a fixture can drift: the sample once charted
    writing out of forty when the section marks sixteen points, which is a number
    no child could ever be shown on the card beside it. */
-$r = new ReflectionMethod('BFTD_Sample', 'sample_journey'); $r->setAccessible(true);
+$r = new ReflectionMethod('BFTD_Sample', 'sample_journey');
 $j = $r->invoke(null);
 $lvl = BFTD_Schema::reading_levels();
 $card_level = $lvl[ $dx['dxsec-3']['score'] ];
@@ -259,7 +259,7 @@ check($j['target']['rank'] === BFTD_Schema::reading_level_rank('grade-3'),
 /* The milestones and the journey are the same set of assessments. A card
    saying Middle with no matching point would be describing a reading that is
    not on the chart under it. */
-$ms = new ReflectionMethod('BFTD_Sample', 'sample_milestones'); $ms->setAccessible(true);
+$ms = new ReflectionMethod('BFTD_Sample', 'sample_milestones');
 $m  = $ms->invoke(null);
 $ids = array();
 foreach ($j['points'] as $p) $ids[] = $p['report'];

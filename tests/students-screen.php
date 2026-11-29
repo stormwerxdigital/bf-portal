@@ -179,7 +179,7 @@ $one = $rows[1001];
    Active with drafts waiting does not look like one with none. Counted by the
    Sessions screen's own batch, stood in for here. */
 check(3 === $one['drafts'], 'the row knows how many sessions are still drafts, got ' . var_export($one['drafts'], true));
-$draw = new ReflectionMethod('BFTD_Students', 'row'); $draw->setAccessible(true);
+$draw = new ReflectionMethod('BFTD_Students', 'row');
 ob_start(); $draw->invoke(null, $one); $tr = ob_get_clean();
 check(1 === preg_match('#class="bftd-stu-drafts" href="[^"]*post_status=draft[^"]*bftd_student=1001">3 sessions in draft</a>#', $tr),
   'and says so under the status, linked to those drafts');
@@ -224,7 +224,7 @@ ob_start(); $draw->invoke(null, $lk); $g6 = ob_get_clean();
 $GLOBALS['GHL_ON'] = true; unset($GLOBALS['META'][1001]['_bftd_crm_id']);
 check(false === strpos($g5, 'bftd-stu-crm') && false === strpos($g5, 'data-l="Linked"'), 'a tutor does not see it, nor an empty column');
 check(false === strpos($g6, 'bftd-stu-crm') && false === strpos($g6, 'data-l="Linked"'), 'nor does anyone before GoHighLevel is connected');
-$secm = new ReflectionMethod('BFTD_Students', 'section'); $secm->setAccessible(true);
+$secm = new ReflectionMethod('BFTD_Students', 'section');
 foreach (array(true, false) as $mg) {
   $GLOBALS['MANAGE'] = $mg;
   ob_start(); $secm->invoke(null, 0, array('name' => 'Unassigned', 'rows' => array($one)), array('tutor' => 0)); $tb = ob_get_clean();
@@ -268,7 +268,7 @@ $h = substr($h, 0, strpos($h, "\n\t}\n"));
 check(false !== strpos($h, 'check_admin_referer') && strpos($h, 'check_admin_referer') < strpos($h, 'wp_trash_post'), 'pressing it checks the nonce before anything moves');
 check(1 === preg_match('#\'draft\' !== \$post->post_status\s*\|\| ! BFTD_Roles::can_manage\(\) \|\| ! current_user_can\( \'delete_post\', \$sid \)#', $h), 'and checks again that it is a draft, and that this person is a manager who may delete it');
 check(false === strpos($h, 'wp_delete_post'), 'and only ever moves it to the trash, never deletes it for good');
-$sec = new ReflectionMethod('BFTD_Students', 'section'); $sec->setAccessible(true);
+$sec = new ReflectionMethod('BFTD_Students', 'section');
 ob_start(); $sec->invoke(null, 0, array('name' => 'Unassigned', 'rows' => array($one)), array('tutor' => 0)); $table = ob_get_clean();
 check(1 === preg_match('#<th>Status</th>\s*<th>Record</th>#', $table), 'with Record as a column of its own beside Status');
 check(preg_match_all('#<th[ >]#', $table) === substr_count(explode('</tr>', explode('<tbody>', $table)[1])[0], '<td'),

@@ -113,7 +113,7 @@ $src = $view;
 $a = strpos($src, "\tprivate static function meter_tone(");
 $b = strpos($src, "\t/**\n\t * The four figures across the top");
 eval('class ToneProbe {' . substr($src, $a, $b - $a) . '}');
-$m = new ReflectionMethod('ToneProbe', 'meter_tone'); $m->setAccessible(true);
+$m = new ReflectionMethod('ToneProbe', 'meter_tone');
 $tone = function ($n) use ($m) { return $m->invoke(null, $n / 40); };
 
 check('clay'   === $tone(0),  'nothing yet is a focus area');

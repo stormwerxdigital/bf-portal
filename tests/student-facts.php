@@ -172,7 +172,6 @@ class BFTD_MetaBoxes { public static function level_options() { return array('gr
 require BFTD_PATH . 'includes/class-bftd-dashboard.php';
 
 $home = new ReflectionMethod('BFTD_Dashboard', 'screen_home');
-$home->setAccessible(true);
 ob_start(); $home->invoke(null, 11); $html = ob_get_clean();
 
 check(false !== strpos($html, 'Kaine M is reading at Grade 4.'),

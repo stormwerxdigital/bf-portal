@@ -81,7 +81,7 @@ class BFTD_Dashboard {
 require BFTD_PATH.'includes/class-bftd-charts.php';
 require BFTD_PATH.'includes/class-bftd-report-view.php';
 
-$m = new ReflectionMethod('BFTD_Report_View','chart_tabs'); $m->setAccessible(true);
+$m = new ReflectionMethod('BFTD_Report_View','chart_tabs');
 ob_start();
 $m->invoke(null, 1, 'Jot Singh', BFTD_Schema::sections_for_screen('progress'), array(
   'overview' => array('sec-progress-overview', 'Reading level'),

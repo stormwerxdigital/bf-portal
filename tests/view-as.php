@@ -32,7 +32,7 @@ require BFTD_PATH . 'includes/class-bftd-view-as.php';
 
 $fail = 0;
 function check($ok, $msg) { global $fail; if ($ok) echo "  ok  $msg\n"; else { echo "FAIL  $msg\n"; $fail++; } }
-$reset = function () { $r = new ReflectionClass('BFTD_View_As'); foreach (array('client' => 0, 'viewer' => 0, 'link_nonce' => '') as $k => $v) { $p = $r->getProperty($k); $p->setAccessible(true); $p->setValue(null, $v); } unset($GLOBALS['SWITCHED']); };
+$reset = function () { $r = new ReflectionClass('BFTD_View_As'); foreach (array('client' => 0, 'viewer' => 0, 'link_nonce' => '') as $k => $v) { $p = $r->getProperty($k); $p->setValue(null, $v); } unset($GLOBALS['SWITCHED']); };
 
 /* ---- the link ---- */
 $GLOBALS['CUR'] = 1;

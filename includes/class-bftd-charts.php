@@ -539,7 +539,7 @@ class BFTD_Charts {
 		if ( ! $a ) return '';
 
 		$gap   = isset( $a['days_since'] ) ? (int) $a['days_since'] : null;
-		$weeks = (int) $a['weeks_missed'];
+		$weeks = (int) ( $a['weeks_missed'] ?? 0 );
 		$busy  = isset( $a['busy_months'] ) ? (array) $a['busy_months'] : array();
 
 		// Plain words for the gap. "0 days" is a number a person has to turn
@@ -550,11 +550,11 @@ class BFTD_Charts {
 		else                   $since = array( (string) $gap, 'days since the last session' );
 
 		$tiles = array(
-			array( (string) (int) $a['held'], 1 === (int) $a['held'] ? 'session attended' : 'sessions attended', '', 'tick' ),
+			array( (string) (int) ( $a['held'] ?? 0 ), 1 === (int) ( $a['held'] ?? 0 ) ? 'session attended' : 'sessions attended', '', 'tick' ),
 			// Of those attended, how many started late (Laurel, 1.166).
 			array( (string) (int) ( $a['late'] ?? 0 ), 1 === (int) ( $a['late'] ?? 0 ) ? 'late start' : 'late starts', '', 'late' ),
-			array( (string) (int) $a['rescheduled'], 'rescheduled', $busy ? 'warn' : '', 'moved' ),
-			array( (string) (int) $a['missed'], 'missed', (int) $a['missed'] ? 'warn' : '', 'cross' ),
+			array( (string) (int) ( $a['rescheduled'] ?? 0 ), 'rescheduled', $busy ? 'warn' : '', 'moved' ),
+			array( (string) (int) ( $a['missed'] ?? 0 ), 'missed', (int) ( $a['missed'] ?? 0 ) ? 'warn' : '', 'cross' ),
 			array( $since[0], $since[1], $weeks ? 'warn' : '', 'clock' ),
 		);
 		// No shows, only once there has been one (1.210).

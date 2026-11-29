@@ -97,7 +97,6 @@ check(1 === preg_match("/function library_types\(\).*?'bftd_resource'/s", $roles
  * contain all of them. A regex over the source matched the negated copy of
  * the same line in the other method and passed either way. */
 $every = new ReflectionMethod('BFTD_Roles', 'all_caps');
-$every->setAccessible(true);
 $tiered = $every->invoke(null, true);
 $leaked = array();
 foreach ($tiered as $cap) { if (false !== strpos($cap, 'bftd_resource')) $leaked[] = $cap; }
@@ -107,7 +106,6 @@ check(in_array('edit_bftd_sessions', $tiered, true), 'but does still carry the r
 /* Counted, so that adding a library type on one side and forgetting the other
  * shows up here rather than as a tutor editing the curriculum. */
 $r = new ReflectionMethod('BFTD_Roles', 'library_caps');
-$r->setAccessible(true);
 $caps = $r->invoke(null);
 foreach ($lib as $cap) {
   check(in_array($cap, $caps, true), "the senior grant carries $cap");

@@ -69,7 +69,6 @@ function check($ok, $msg) { global $fail; if ($ok) echo "  ok  $msg\n"; else { e
 
 $draw = function ($id) {
   $m = new ReflectionMethod('BFTD_Dashboard', 'render_session');
-  $m->setAccessible(true);
   ob_start(); $m->invoke(null, $id, 7, null, array($id => 1)); return ob_get_clean();
 };
 

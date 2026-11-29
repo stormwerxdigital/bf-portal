@@ -393,7 +393,6 @@ function BFTD_MetaBoxes_activity_columns() {
 }
 
 $render = new ReflectionMethod('BFTD_Fields', 'render_row');
-$render->setAccessible(true);
 function row_html($cols, $row, $i, $stack) {
   global $render;
   ob_start();
@@ -474,7 +473,6 @@ check(1 === preg_match("/'add_label'\s*=>\s*'Add activity'/", $mb2), 'the lesson
 /* And the renderer honours it, rather than the field config being a note to
  * nobody. */
 $rr = new ReflectionMethod('BFTD_Fields', 'render_rows');
-$rr->setAccessible(true);
 ob_start();
 $rr->invoke(null, 'session', 'activities', array(
   'type' => 'rows', 'label' => 'Activities', 'layout' => 'stack',
@@ -857,7 +855,6 @@ check(1 === substr_count($sk_src, "\$query->set( 'meta_query'"),
  * reading it as a note against nothing.
  */
 $rowm = new ReflectionMethod('BFTD_Fields', 'render_row');
-$rowm->setAccessible(true);
 $acols = array(
   'id'   => array('type' => 'activity', 'label' => 'Activity'),
   'note' => array('type' => 'text',     'label' => 'Notes'),

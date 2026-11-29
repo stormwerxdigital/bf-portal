@@ -19,7 +19,6 @@ $fail = 0;
 function check( $ok, $msg ) { global $fail; if ( $ok ) echo "  ok  $msg\n"; else { echo "FAIL  $msg\n"; $fail++; } }
 
 $line = new ReflectionMethod( 'BFTD_Report_View', 'hero_line' );
-$line->setAccessible( true );
 $v = array( 'assessed_on' => '2026-08-11', 'grade' => 'Grade 5 typed on the diagnostic', 'assessed_by' => 3 );
 
 BFTD_Fields::$S = array( 'birth_date' => '2013-07-06', 'school' => 'Chewelah School District', 'grade' => '8' );

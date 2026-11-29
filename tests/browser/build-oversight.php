@@ -155,7 +155,7 @@ $_GET = array();
 $groups = BFTD_Oversight::report($WIN);
 ob_start();
 echo '<div class="wrap bftd-wrap bftd-stu bftd-ov"><h1>Oversight</h1>';
-$sec = new ReflectionMethod('BFTD_Oversight','section'); $sec->setAccessible(true);
+$sec = new ReflectionMethod('BFTD_Oversight','section');
 foreach ($groups as $uid => $g) $sec->invoke(null, $uid, $g, $WIN);
 echo '</div>';
 $html = ob_get_clean();

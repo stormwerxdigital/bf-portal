@@ -47,7 +47,7 @@ $cols = array(
   'note'    => array('type'=>'rich','label'=>'Notes'),
   'samples' => array('type'=>'gallery','label'=>'Work samples'),
 );
-$rr = new ReflectionMethod('BFTD_Fields','render_rows'); $rr->setAccessible(true);
+$rr = new ReflectionMethod('BFTD_Fields','render_rows');
 ob_start();
 $rr->invoke(null, 'session', 'activities', array(
   'type'=>'rows','label'=>'Activities','layout'=>'stack','add_label'=>'Add activity','columns'=>$cols,
