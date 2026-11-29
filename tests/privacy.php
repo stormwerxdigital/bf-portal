@@ -39,7 +39,6 @@ require dirname(__DIR__) . '/includes/class-bftd-privacy.php';
 $fail = 0;
 function check($ok, $msg) { global $fail; echo ($ok ? '  ok ' : 'FAIL') . "  $msg\n"; if (!$ok) $fail++; }
 $rec = '_bftd_student__recording_days';
-$notice = function () { ob_start(); BFTD_Privacy::notice(); return ob_get_clean(); };
 
 echo "Setting up once:\n";
 $OPT['bftd_portal_settings'] = array('recording_days' => 14, 'welcome' => 'Hi');
@@ -57,14 +56,13 @@ check(1 === count($POSTS), 'it is written only once, so edits to it are never ov
 echo "\nWhile it is a draft:\n";
 check('' === BFTD_Privacy::url(), 'there is no link to a draft');
 check('<div>portal</div>' === BFTD_Privacy::portal_footer('<div>portal</div>', 'bf_portal'), 'the portal shows no privacy link yet');
-check(false !== strpos($notice(), 'privacy policy is a draft') && false !== strpos($notice(), 'post=' . $id), 'administrators are reminded to review and publish it');
-$CAN = false; check('' === $notice(), 'nobody else sees the reminder'); $CAN = true;
+$src = file_get_contents(dirname(__DIR__) . '/includes/class-bftd-privacy.php');
+check(!method_exists('BFTD_Privacy', 'notice') && false === strpos($src, 'admin_notices'), 'no reminder to publish it on the admin screens (removed at Karl\'s request, 1.223.1)');
 
 echo "\nOnce it is published:\n";
 $POSTS[$id]['post_status'] = 'publish';
 check(false !== strpos(BFTD_Privacy::portal_footer('<div>portal</div>', 'bf_portal'), 'href="https://example.test/privacy-policy/">Privacy policy</a>'), 'every portal screen links to it');
 check('<b>x</b>' === BFTD_Privacy::portal_footer('<b>x</b>', 'other_shortcode'), 'other shortcodes are untouched');
-check('' === $notice(), 'the reminder goes away');
 $brand = file_get_contents(dirname(__DIR__) . '/includes/class-bftd-brand.php');
 check(false === strpos($brand, 'privacy-policy-page-link{display:none}'), 'the sign-in screen no longer hides WordPress\'s privacy policy link');
 

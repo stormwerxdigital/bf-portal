@@ -22,7 +22,6 @@ class BFTD_Privacy {
 
 	public static function init() {
 		add_action( 'admin_init', array( __CLASS__, 'maybe_setup' ) );
-		add_action( 'admin_notices', array( __CLASS__, 'notice' ) );
 		add_filter( 'do_shortcode_tag', array( __CLASS__, 'portal_footer' ), 10, 2 );
 	}
 
@@ -122,17 +121,7 @@ class BFTD_Privacy {
 		return (int) $id;
 	}
 
-	/** Reminder to administrators while the policy is still a draft. */
-	public static function notice() {
-		if ( ! current_user_can( 'manage_options' ) ) return;
-		$id = self::page_id();
-		if ( ! $id || 'publish' === get_post_status( $id ) ) return;
-		if ( 'bftd_privacy' !== get_post_meta( $id, '_bftd_written_by', true ) ) return;
-		printf(
-			'<div class="notice notice-warning"><p><strong>The portal privacy policy is a draft.</strong> Check it says what you do, then publish it. Families see a link to it in the portal and on the sign-in screen once it is published. <a href="%s">Review the draft</a></p></div>',
-			esc_url( get_edit_post_link( $id ) )
-		);
-	}
+	// The reminder to publish the draft was removed at Karl's request (1.223.1).
 
 	/** A link under every portal screen, once the policy is published. */
 	public static function portal_footer( $output, $tag ) {
