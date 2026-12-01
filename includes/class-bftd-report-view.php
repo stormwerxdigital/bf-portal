@@ -1355,7 +1355,7 @@ class BFTD_Report_View {
 		return implode( ' · ', $bits );
 	}
 
-	/** "Rowan Ellery · Grade 3 · started 5 July 2026 · tutor Laurel Sanders" */
+	/** "Demo Student · Grade 3 · started 5 July 2026 · tutor Laurel Sanders" */
 	private static function progress_line( $report, $student_id, $name ) {
 		if ( ! empty( self::$extra['eyebrow'] ) ) return self::$extra['eyebrow'];
 

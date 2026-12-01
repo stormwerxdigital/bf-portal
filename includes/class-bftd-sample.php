@@ -8,14 +8,13 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  * section reads once it is filled, or what the family actually receives. A
  * finished one answers all three in about thirty seconds.
  *
- * The reading diagnostic is a real assessment with the student's name
- * changed to Demo Student (Karl, 1.224.3). The progress report is still
- * one made-up student, Rowan Ellery (Karl, 1.167): his baseline reading
- * diagnostic and the progress report that follows it, so the two agree with
- * each other and either can be shown to staff, families or in an ad. The
- * writing is real work, lightly trimmed, with the child's name changed and
- * the diagnostic's figures set to the baseline the progress report starts
- * from. A sample full of "Student A" reads like a form rather than a report.
+ * Both are Demo Student (Karl, 1.224.3), shown to staff, families and in
+ * ads. The reading diagnostic is a real assessment's results with the name,
+ * birth date, school, dates and writing sample made up. The progress report
+ * is made up around three reading assessments whose first is another real
+ * assessment's scores, with nothing else of that child in it. The two are
+ * not the same child's figures. A sample full of "Student A" reads like a
+ * form rather than a report.
  *
  * These are plain arrays in the same shape the field store returns, handed
  * to BFTD_Fields::use_fixture, so the sample renders through the ordinary
@@ -74,12 +73,12 @@ class BFTD_Sample {
 			),
 			'progress' => array(
 				'title'   => 'Progress report, sample',
-				'student' => 'Rowan Ellery',
+				'student' => 'Demo Student',
 				'screen'  => BFTD_Schema::SCREEN_PROGRESS,
 				'note'    => 'This is a sample progress report, filled in with real content so you can see how a finished one reads. Nothing here belongs to a student in this dashboard.',
 				'fields'  => self::progress(),
 				'threads' => self::threads( 'progress' ),
-				'eyebrow' => 'Rowan Ellery · Grade 3 · started ' . BFTD_Time::day( self::ago( self::START_AGO ) ) . ' · tutor Laurel Sanders',
+				'eyebrow' => 'Demo Student · Grade 3 · started ' . BFTD_Time::day( self::ago( self::START_AGO ) ) . ' · tutor Laurel Sanders',
 				// Skills have a length and activities do not: a child is
 				// somewhere along the list of things this practice teaches,
 				// while the activity library is the ways of teaching them and
@@ -108,7 +107,7 @@ class BFTD_Sample {
 					BFTD_Items::PRIORITY => array(
 						array(
 							'text'    => 'Listen to an audiobook together, twenty minutes, eyes on the text',
-							'detail'  => 'Any book Rowan enjoys, read above his own reading level. The point is his eyes following the printed words while he hears them.',
+							'detail'  => 'Any book Demo enjoys, read above his own reading level. The point is his eyes following the printed words while he hears them.',
 							'section' => '',
 							'checked' => 1,
 						),
@@ -193,7 +192,7 @@ class BFTD_Sample {
 		return array(
 			'sec-progress-overview' => array(
 				array(
-					'name' => 'Dana Ellery', 'mine' => true, 'when' => '5 days ago',
+					'name' => 'Demo Parent', 'mine' => true, 'when' => '5 days ago',
 					'title' => self::ago_title( self::MIDDLE_AGO - 2, '8:02 PM' ),
 					'body'  => 'Reading speed went from 12 to 64. Is that on track, or should it be faster by now?',
 				),
@@ -205,7 +204,7 @@ class BFTD_Sample {
 			),
 			'sec-activity-map' => array(
 				array(
-					'name' => 'Dana Ellery', 'mine' => true, 'when' => '8 days ago',
+					'name' => 'Demo Parent', 'mine' => true, 'when' => '8 days ago',
 					'title' => self::ago_title( 30, '6:48 PM' ),
 					'body'  => 'Why do some skills keep coming back after they were taught? I thought once he had it we would move on.',
 				),
@@ -400,7 +399,7 @@ HTML,
 	}
 
 	/**
-	 * The sixteen lessons behind Rowan's progress report.
+	 * The sixteen lessons behind Demo's progress report.
 	 *
 	 * Real enough to demonstrate the parts of the report that are built from
 	 * lesson records rather than typed: the coverage map, the counts across
@@ -489,7 +488,7 @@ HTML,
 	 *
 	 * The ones the sample's activities build, and then the ones still ahead of
 	 * this child. Without the second group the library was exactly the list
-	 * Rowan had already reached, and the stat tile read "14 of 14" — a child
+	 * Demo had already reached, and the stat tile read "14 of 14" — a child
 	 * eight weeks into a year being shown a finished programme, which is the
 	 * one thing a sample must not say.
 	 */
@@ -669,10 +668,10 @@ HTML,
 		);
 
 		$notes = array(
-			1 => 'We began with the alphabet timing, then moved straight into sound lines using words from Rowan\'s own speech. He was cautious at first and much more willing by the end of the fifty minutes.',
-			5 => 'Read, Read Back, Read Again on The Yucky Feeling. First pass was effortful, third pass was smooth and expressive. Rowan noticed the difference himself, which matters more than the timing.',
-			9 => 'Multisyllable sound lines on four and five syllable words. Rowan\'s instinct is still to guess from the first letter, and he is catching himself doing it, which is the step before stopping.',
-			13 => 'Key word, Action, Thing applied to Rook of the Pines. Rowan summarised page two back to me with no prompting.',
+			1 => 'We began with the alphabet timing, then moved straight into sound lines using words from Demo\'s own speech. He was cautious at first and much more willing by the end of the fifty minutes.',
+			5 => 'Read, Read Back, Read Again on The Yucky Feeling. First pass was effortful, third pass was smooth and expressive. Demo noticed the difference himself, which matters more than the timing.',
+			9 => 'Multisyllable sound lines on four and five syllable words. Demo\'s instinct is still to guess from the first letter, and he is catching himself doing it, which is the step before stopping.',
+			13 => 'Key word, Action, Thing applied to Rook of the Pines. Demo summarised page two back to me with no prompting.',
 			16 => 'Multisyllable spelling introduced, then straight into a Grade 4 text. He read it.',
 		);
 		// What used to be "what to do at home" is the homework, since the
@@ -750,7 +749,7 @@ HTML,
 	}
 
 	/* ------------------------------------------------------------------ */
-	/* Rowan Ellery, the tables a progress report builds                      */
+	/* Demo Student, the tables a progress report builds                      */
 	/* ------------------------------------------------------------------ */
 
 	/**
@@ -765,7 +764,7 @@ HTML,
 			'sec-assessment-overview' => array(
 				'kind'        => 'final',
 				'assessed_on' => self::ago( self::FINAL_AGO ),
-				'overview'    => '<p>Rowan&#8217;s final assessment shows every one of the six areas has moved a long way since he started. He began reading at Preprimer, twelve words a minute on the Kindergarten word list, and hearing 16 of the 36 sounds in the segmenting task. He now reads at Grade 3, his own grade, at 119 correct words a minute on a Grade 3 passage, above the Grade 3 benchmark of 112, and hears every sound.</p>'
+				'overview'    => '<p>Demo&#8217;s final assessment shows every one of the six areas has moved a long way since he started. He began reading at Preprimer, twelve words a minute on the Kindergarten word list, and hearing 16 of the 36 sounds in the segmenting task. He now reads at Grade 3, his own grade, at 119 correct words a minute on a Grade 3 passage, above the Grade 3 benchmark of 112, and hears every sound.</p>'
 					. '<p>His reading grade level is the number families ask about most, and the slowest to move, so three levels in this time is an outstanding result.</p>',
 			),
 			'dxsec-1' => array( 'score' => '42', 'written' => '43' ),
@@ -794,7 +793,7 @@ HTML,
 	/**
 	 * The four derived tables, for a report with no records behind it.
 	 *
-	 * These are what BFTD_Derived would read off Rowan's lessons, activities and
+	 * These are what BFTD_Derived would read off Demo's lessons, activities and
 	 * diagnostics if he had any. Written out here so the sample shows the real
 	 * shape of each one — including the parts that only appear once there is
 	 * something to say, like a text read in more than one lesson.
@@ -822,7 +821,7 @@ HTML,
 	 *
 	 * The figures are the sample diagnostic's own: forty words a minute at the
 	 * baseline, sixty four at the reassessment, which is what the overview on
-	 * that card says in words. Rowan is in Grade 3, so the benchmark he is
+	 * that card says in words. Demo is in Grade 3, so the benchmark he is
 	 * heading for is the Grade 3 one.
 	 */
 	private static function sample_fluency() {
@@ -846,7 +845,7 @@ HTML,
 	/**
 	 * Where a programme is up to, and the three cards that say so.
 	 *
-	 * Rowan is eight weeks in: the initial assessment is behind him, the middle
+	 * Demo is eight weeks in: the initial assessment is behind him, the middle
 	 * and the final are not. That is the useful shape to show in a sample,
 	 * because a family reading their own report will usually be somewhere in
 	 * the middle of it too.
@@ -864,7 +863,7 @@ HTML,
 		);
 	}
 	/**
-	 * Reading grade level, from where Rowan started to the grade he is in.
+	 * Reading grade level, from where Demo started to the grade he is in.
 	 *
 	 * An interim reading between the initial and today, because that is the
 	 * case worth showing: it is a real measurement and it is not one of the
@@ -882,12 +881,12 @@ HTML,
 				$p( 995002, 'middle',  'Middle',  self::MIDDLE_AGO, 3, 'Grade 1' ),
 				$p( self::DX_ID, 'final', 'Final', self::FINAL_AGO, 5, 'Grade 3' ),
 			),
-			// Rowan is in Grade 3, so Grade 3 is what he is aiming at.
+			// Demo is in Grade 3, so Grade 3 is what he is aiming at.
 			'target' => array( 'rank' => 5, 'level' => 'Grade 3' ),
 		);
 	}
 	/* ------------------------------------------------------------------ */
-	/* Rowan Ellery, progress report                                          */
+	/* Demo Student, progress report                                          */
 	/* ------------------------------------------------------------------ */
 
 	private static function progress() {
@@ -902,7 +901,7 @@ HTML,
 			),
 
 			'sec-progress-overview' => array(
-				'intro' => 'Where Rowan started, where he is now, and the reading level of his own grade, which is what we are working towards.',
+				'intro' => 'Where Demo started, where he is now, and the reading level of his own grade, which is what we are working towards.',
 			),
 
 			'sec-activity-map' => array(
@@ -914,11 +913,11 @@ HTML,
 			),
 
 			'sec-attendance' => array(
-				'intro' => 'How often Rowan is here, counted from the session records themselves.',
+				'intro' => 'How often Demo is here, counted from the session records themselves.',
 			),
 
 			'sec-fluency' => array(
-				'intro' => 'How many words Rowan reads correctly in a minute, against the benchmark for his own grade.',
+				'intro' => 'How many words Demo reads correctly in a minute, against the benchmark for his own grade.',
 			),
 
 

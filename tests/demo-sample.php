@@ -4,7 +4,7 @@
  *
  * The samples are shown to staff, to families and in ads. The diagnostic is
  * a real assessment with the student's name changed to Demo Student (Karl,
- * 1.224.3); the progress report is still the made-up Rowan Ellery. Neither
+ * 1.224.3); the progress report is made up around three assessments, also as Demo Student. Neither
  * carries a real student's name. And the samples are found where reports
  * are, at the top of the two report lists.
  */
@@ -31,8 +31,8 @@ $pr = BFTD_Sample::get('progress');
 
 /* ---- names ---- */
 check('Demo Student' === $dx['student'] && 'Laurel Sanders' === $dx['assessed_by'], 'the diagnostic is Demo Student, assessed by Laurel Sanders');
-check('Rowan Ellery' === $pr['student'], 'the progress report is still the made-up Rowan Ellery');
-check(0 === strpos($pr['eyebrow'], 'Rowan Ellery · Grade 3 · started ' . BFTD_Time::day(BFTD_Sample::ago(BFTD_Sample::START_AGO))), 'and the progress report says so in its heading line, with a start date that moves with today');
+check('Demo Student' === $pr['student'], 'the progress report is Demo Student too (Karl, 1.224.4: "Yes, match them")');
+check(0 === strpos($pr['eyebrow'], 'Demo Student · Grade 3 · started ' . BFTD_Time::day(BFTD_Sample::ago(BFTD_Sample::START_AGO))), 'and the progress report says so in its heading line, with a start date that moves with today');
 
 $src = file_get_contents(BFTD_PATH . 'includes/class-bftd-sample.php')
      . file_get_contents(BFTD_PATH . 'includes/class-bftd-pay.php');
@@ -70,7 +70,7 @@ check(false !== strpos($row, 'getElementById( "the-list" )') && false !== strpos
 check(false === strpos($row, 'colspan="99"') && 0 === preg_match('/colspan="\d+"/', $row), 'the row does not guess how many columns the table has');
 check(false !== strpos($row, 'r.firstElementChild.colSpan = Math.max( 1, n );') && false !== strpos($row, 'classList.contains( "hidden" )'),
   'it spans exactly the columns on show, counted from the table head');
-check(false !== strpos(BFTD_Preview::sample_row_html('progress'), '<strong>Rowan Ellery, progress report</strong>'), 'and the progress list gets his progress report');
+check(false !== strpos(BFTD_Preview::sample_row_html('progress'), '<strong>Demo Student, progress report</strong>'), 'and the progress list gets his progress report');
 check('' === BFTD_Preview::sample_row_html('nothing'), 'and nothing for a sample that does not exist');
 
 $pv = file_get_contents(BFTD_PATH . 'includes/class-bftd-preview.php');
@@ -92,7 +92,7 @@ check(1 === preg_match('/\.bftd-sample-row a\{text-decoration:underline/', file_
 /* ---- the demo shows the matrices band too (1.172) ---- */
 $mx = array();
 foreach ($pr['sessions'] as $sid => $rec) foreach ((array) ($rec['session']['matrices'] ?? array()) as $row) $mx[] = $row['matrix'];
-check(array('<sign>', '<struct>', '<port>', '<sign>') === $mx, 'Rowan\'s sessions record morphology matrices, got ' . json_encode($mx));
+check(array('<sign>', '<struct>', '<port>', '<sign>') === $mx, 'Demo\'s sessions record morphology matrices, got ' . json_encode($mx));
 
 echo $fail ? "\nFAIL\n" : "\nPASS\n";
 exit($fail ? 1 : 0);
