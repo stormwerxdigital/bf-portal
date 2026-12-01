@@ -1,13 +1,12 @@
 <?php
 /*
- * One demo student for both sample reports (Karl, 1.167).
+ * The sample reports (Karl, 1.167; 1.224.3).
  *
- * The samples are shown to staff, to families and in ads, so they carry a
- * made-up child rather than a real one, and the two reports are the same
- * child: the diagnostic is the baseline the progress report starts from. A
- * reader who opens one from the other must not find a different grade or a
- * different starting score. And the samples are found where reports are, at
- * the top of the two report lists.
+ * The samples are shown to staff, to families and in ads. The diagnostic is
+ * a real assessment with the student's name changed to Demo Student (Karl,
+ * 1.224.3); the progress report is still the made-up Rowan Ellery. Neither
+ * carries a real student's name. And the samples are found where reports
+ * are, at the top of the two report lists.
  */
 require __DIR__ . '/wp-stubs.php';
 define('BFTD_PATH', dirname(__DIR__) . '/');
@@ -30,37 +29,40 @@ function check($ok, $msg) { global $fail; if ($ok) echo "  ok  $msg\n"; else { e
 $dx = BFTD_Sample::get('diagnostic');
 $pr = BFTD_Sample::get('progress');
 
-/* ---- one made-up child ---- */
-check('Rowan Ellery' === $dx['student'] && $dx['student'] === $pr['student'], 'both samples are the demo student, Rowan Ellery');
-check(0 === strpos($pr['eyebrow'], 'Rowan Ellery · Grade 3 · started 5 July 2026'), 'and the progress report says so in its heading line');
+/* ---- names ---- */
+check('Demo Student' === $dx['student'] && 'Laurel Sanders' === $dx['assessed_by'], 'the diagnostic is Demo Student, assessed by Laurel Sanders');
+check('Rowan Ellery' === $pr['student'], 'the progress report is still the made-up Rowan Ellery');
+check(0 === strpos($pr['eyebrow'], 'Rowan Ellery · Grade 3 · started ' . BFTD_Time::day(BFTD_Sample::ago(BFTD_Sample::START_AGO))), 'and the progress report says so in its heading line, with a start date that moves with today');
 
 $src = file_get_contents(BFTD_PATH . 'includes/class-bftd-sample.php')
      . file_get_contents(BFTD_PATH . 'includes/class-bftd-pay.php');
-foreach (array('Kaine', 'Jot', 'Miller', 'Singh', 'Chewelah') as $old) {
+foreach (array('Kaine', 'Jot', 'Miller', 'Singh', 'Chewelah', 'Easton', 'Baker') as $old) {
   check(0 === preg_match('/\b' . $old . '\b/', $src), "no trace of \"$old\" in the samples or the time card's worked example");
 }
 
-/* ---- the diagnostic is the progress report's starting point ---- */
-$f       = $dx['fields'];
-$journey = $pr['derived']['journey']['points'][0];
-$fluency = $pr['derived']['fluency']['points'][0];
+/* ---- the real assessment's figures (1.224.3) ---- */
+$f = $dx['fields'];
+check('6' === $f['student']['grade'] && BFTD_Time::add_days(BFTD_Time::today(), -12) === $f['sec-assessment-overview']['assessed_on'] && 'initial' === $f['sec-assessment-overview']['kind'], 'Grade 6, an initial assessment twelve days ago, so the demo never looks months old');
 
-check('3' === $f['student']['grade'] && '3' === $pr['fields']['student']['grade'], 'Grade 3 on both');
-check('2026-07-05' === $f['sec-assessment-overview']['assessed_on'] && $journey['on'] === $f['sec-assessment-overview']['assessed_on'],
-  'assessed on the day the progress report says he started');
-check('initial' === $f['sec-assessment-overview']['kind'] && 'initial' === $journey['kind'], 'as the initial assessment');
-check('grade-1' === $f['dxsec-3']['score'] && 'Grade 1' === $journey['level'], 'reading at Grade 1, where the reading level chart begins');
-check(40 === (int) $f['dxsec-4']['words'] - (int) $f['dxsec-4']['errors'] && 40 === $fluency['rank'], '40 correct words a minute, where the fluency chart begins');
-check('14' === $f['dxsec-1']['score'] && false !== strpos($pr['posts'][BFTD_Sample::DX_ID]['sec-assessment-overview']['overview'], 'from 14 letters a minute'),
-  '14 letters a minute, which the reassessment measures his growth from');
-
-$age = (int) date_diff(date_create($f['student']['birth_date']), date_create($f['sec-assessment-overview']['assessed_on']))->y;
-check($age >= 7 && $age <= 9, 'and old enough for Grade 3, got age ' . $age);
+/* ---- nothing that identifies the real student (Karl: "Strip identifiers") ---- */
+$dxsrc = file_get_contents(BFTD_PATH . 'includes/class-bftd-sample.php');
+foreach (array('HCOS', '2015-10-21', 'Wheely', 'wheelie', 'AKTVY', 'COMPATISHON', 'Driveway', '2026-11-26') as $gone) {
+  check(false === stripos($dxsrc, $gone), "no \"$gone\" from the real assessment");
+}
+check('Cedar Hollow Elementary' === $f['student']['school'] && '2015-04-17' === $f['student']['birth_date'], 'a made-up school and birth date');
+check('25' === $f['dxsec-1']['score'] && '35' === $f['dxsec-2']['score'] && 'grade-1' === $f['dxsec-3']['score'], '25 letters, 35 of 36 sounds, reading independently at Grade 1');
+check(76 === (int) $f['dxsec-4']['words'] - (int) $f['dxsec-4']['errors'] && 'grade-2' === $f['dxsec-4']['grade_read'], '76 correct words a minute on a Grade 2 passage');
+check('10' === $f['dxsec-5']['score'] && '81' === $f['dxsec-5']['spellings'] && 'grade-2' === $f['dxsec-5']['word_list'], '10 of 25 words, 81 of 99 spellings, on the Grade 2 list');
+check(in_array('behaviour:polite', $f['dxsec-6']['notes_picks'], true) && false !== strpos($f['dxsec-6']['body_after'], 'Demo used the sentence-starter'), 'the ticks and the tutor\'s notes, with the name changed');
+$rvs = file_get_contents(BFTD_PATH . 'includes/class-bftd-report-view.php');
+check(false !== strpos($rvs, "if ( '' === \$nm && ! empty( self::\$extra['student'] ) ) \$nm = trim( (string) self::\$extra['student'] );"), 'its tick-list sentences say Demo, the sample\'s own first name');
+check(false !== strpos($rvs, "if ( ! \$report && ! empty( self::\$extra['assessed_by'] ) ) return (string) self::\$extra['assessed_by'];"), 'and its heading line says who assessed');
 
 /* ---- found where reports are ---- */
 $row = BFTD_Preview::sample_row_html('diagnostic');
-check(false !== strpos($row, '<strong>Rowan Ellery, reading diagnostic</strong>'), 'the diagnostics list gets a row named the way a report is named');
-check(false !== strpos($row, 'Demo student') && false !== strpos($row, 'Not a real student'), 'marked as the demo, not a real student');
+check(false !== strpos($row, '<strong>Demo Student, reading diagnostic</strong>'), 'the diagnostics list gets a row named the way a report is named');
+check(false !== strpos($row, 'Demo student') && false !== strpos($row, 'A real assessment with the student&#039;s name changed'), 'marked as the demo, a real assessment with the name changed');
+check(false !== strpos(BFTD_Preview::sample_row_html('progress'), 'Not a real student'), 'and the progress demo still says it is made up');
 check(false !== strpos($row, 'bftd_preview=sample-diagnostic'), 'opening the sample');
 check(false !== strpos($row, 'getElementById( "the-list" )') && false !== strpos($row, 'insertBefore'), 'at the top of the list');
 /* 1.167 spanned 99 columns. List tables have fixed widths, so that made 99

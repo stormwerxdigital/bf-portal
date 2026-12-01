@@ -243,9 +243,8 @@ check(1 !== preg_match('/\.bftd-crit-foot span\{[^}]*monospace/', $acss),
 $boot = file_get_contents(BFTD_PATH . 'bf-tutoring-dashboard.php');
 check(false !== strpos($boot, 'fonts_url()'), 'and wp-admin loads that same list too');
 check(!isset($v['body']), 'its introduction is the schema\'s standing wording, not the sample\'s');
-check(false === strpos($v['body_after'], '<table'), 'the notes carry no table by hand');
-check(false !== strpos($v['body_after'], 'Rowan willingly completed'),
-  'and are what the tutor actually wrote about this child');
+check(!isset($v['body_after']) && array('benchmark:below', 'behaviour:polite') === $v['notes_picks'],
+  'the notes are what the tutor ticked, with nothing typed, as on the real assessment (1.224.3)');
 
 echo $fail ? "\nFAIL\n" : "\nPASS\n";
 exit($fail ? 1 : 0);

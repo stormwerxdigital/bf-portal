@@ -139,12 +139,15 @@ check(count($tones) > 1,
 $pr = BFTD_Sample::get('progress');
 $d  = isset($pr['derived']) ? $pr['derived'] : array();
 check(count($d['milestones']) === 3, 'the sample shows the three milestones of a programme');
-check($d['milestones']['initial']['done'], 'with the initial assessment behind it');
-check(!$d['milestones']['final']['done'], 'and the final still ahead, which is most of a real report');
+check($d['milestones']['initial']['done'] && $d['milestones']['middle']['done'] && $d['milestones']['final']['done'], 'all three done: a poor start, a better middle, a strong finish (Karl, 1.224.3)');
 check(count($d['journey']['points']) >= 3, 'the journey is drawn across three or more readings');
 check(!empty($d['journey']['target']['level']), 'and has a target to head for, or the chart has no subject');
-check($d['journey']['points'][count($d['journey']['points']) - 1]['rank'] < $d['journey']['target']['rank'],
-  'with the target still ahead of where the sample child is, which is the case worth showing');
+$jp = $d['journey']['points'];
+check($jp[0]['rank'] < $jp[1]['rank'] && $jp[1]['rank'] < $jp[2]['rank'] && $jp[2]['rank'] >= $d['journey']['target']['rank'],
+  'reading level rises each time and the final reaches the target');
+$fp = $d['fluency']['points'];
+check(12 === $fp[0]['rank'] && $fp[1]['rank'] > $fp[0]['rank'] && $fp[2]['rank'] > $d['fluency']['target']['rank'],
+  'words a minute: twelve to start, more in the middle, above the benchmark at the end');
 /* What the sample no longer stands in for.
  *
  * Everything a report BUILDS is now built for the sample too, off the
@@ -218,7 +221,11 @@ check(!empty($pr['diagnostic']) && !empty($pr['posts'][$pr['diagnostic']]['sec-a
    from lesson records. A sample with none of them shows a progress report
    with its middle missing, which is exactly the part a family reads. */
 $lessons = isset($pr['sessions']) ? $pr['sessions'] : array();
-check(count($lessons) === 17, 'the progress sample carries sixteen taught sessions and one that was moved, got ' . count($lessons));
+check(count($lessons) === BFTD_Sample::held_count() + 1 && BFTD_Sample::held_count() >= 25, 'the progress sample carries a session twice a week since the start and one that was moved, got ' . count($lessons));
+$last = '';
+foreach ($lessons as $l) if ('held' === ($l['session']['status'] ?? '') && $l['session']['session_date'] > $last) $last = $l['session']['session_date'];
+$gap = (int) round((strtotime(BFTD_Time::today()) - strtotime($last)) / 86400);
+check($gap >= 2 && $gap <= 5, 'and the last one was within the week, never months (Karl, 1.224.3), got ' . $gap . ' days');
 
 /* The lessons point at the activity library, the way real ones do.
    A sample carrying typed names is a sample of a model the plugin no longer
@@ -239,7 +246,7 @@ foreach ($lessons as $sid => $l) {
     $used[(int) $a['id']] = true;
   }
 }
-check(count(array_unique($dates)) === 17, 'each session has its own date');
+check(count(array_unique($dates)) === count($lessons), 'each session has its own date');
 $sorted = $dates; sort($sorted);
 check($sorted === $dates, 'and they are stored oldest first');
 check($stray === array(), 'every activity on a lesson points at the library' . ($stray ? ': ' . implode(', ', $stray) : ''));
@@ -366,7 +373,7 @@ foreach (array('dxsec-1','dxsec-2','dxsec-3','dxsec-4','dxsec-5','dxsec-6') as $
    list is the one that leaves nothing behind to photograph. */
 $shots = 0;
 foreach ($dx['fields'] as $sid => $v) if (!empty($v['images'])) $shots++;
-check(5 === $shots, 'five sections show a work sample, got ' . $shots);
+check(3 === $shots, 'the three sections the real assessment has work samples in show one, got ' . $shots);
 check(!isset($dx['fields']['dxsec-3']['images']), 'and reading a word list aloud is not one of them');
 
 /* The results tables are what a parent is actually being shown. A section

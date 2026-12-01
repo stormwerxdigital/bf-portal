@@ -1748,6 +1748,8 @@
   .bf-report .chart.journey text{font-size:28px}
   .bf-report .chart .axis-t{font-size:27px}
   .bf-report .chart.journey .journey-t{font-size:28px}
+  /* The last reading's tick, where it would touch the target's (1.224.3). */
+  .bf-report .chart.journey .jt-phone-off{display:none}
   /* The goal label is set a size above the rest at every width, because it
      is the thing the whole chart is pointing at. It sits alone in the top
      corner, so it can afford the extra without touching anything. */

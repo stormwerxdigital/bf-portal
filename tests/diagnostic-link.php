@@ -191,9 +191,9 @@ $html = render_with($extra, 39);
 $kind = BFTD_Schema::assessment_kind_label(
   BFTD_Fields::get($extra['diagnostic'], 'sec-assessment-overview', 'kind')
 );
-check('Interim' === $kind, 'the sample pulls an interim assessment, got ' . $kind);
+check('Final' === $kind, 'the sample pulls its final assessment (1.224.3), got ' . $kind);
 check(false !== strpos($html, 'Last reading assessment'), 'the block is headed as the last assessment');
-check(false !== strpos($html, $kind . ' taken on 1 September 2026'),
+check(false !== strpos($html, $kind . ' taken on ' . BFTD_Time::day(BFTD_Sample::ago(BFTD_Sample::FINAL_AGO))),
   'and the line under it names which of the four, and the day it was taken');
 check(false === strpos($html, 'these cards are taken from'), 'rather than describing the cards');
 

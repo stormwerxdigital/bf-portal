@@ -8,7 +8,9 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  * section reads once it is filled, or what the family actually receives. A
  * finished one answers all three in about thirty seconds.
  *
- * One made-up student, Rowan Ellery (Karl, 1.167): his baseline reading
+ * The reading diagnostic is a real assessment with the student's name
+ * changed to Demo Student (Karl, 1.224.3). The progress report is still
+ * one made-up student, Rowan Ellery (Karl, 1.167): his baseline reading
  * diagnostic and the progress report that follows it, so the two agree with
  * each other and either can be shown to staff, families or in an ad. The
  * writing is real work, lightly trimmed, with the child's name changed and
@@ -34,27 +36,37 @@ class BFTD_Sample {
 	   from any real post id, the same way the sample lessons are. */
 	const DX_ID = 995003;
 
+	/* The progress sample's timeline, in days before today, so it never
+	   looks months old: the initial assessment, the middle one, the final
+	   one, and sessions twice a week in between up to two days ago. */
+	const START_AGO  = 108;
+	const MIDDLE_AGO = 55;
+	const FINAL_AGO  = 4;
+
 	public static function all() {
 		return array(
 			'diagnostic' => array(
 				'title'   => 'Reading diagnostic, sample',
-				'student' => 'Rowan Ellery',
+				// A real assessment with the name changed (Karl, 1.224.3).
+				'student' => 'Demo Student',
+				'assessed_by' => 'Laurel Sanders',
 				'screen'  => BFTD_Schema::SCREEN_REPORT,
-				'note'    => 'This is a sample report, filled in with real assessment content so you can see how a finished one reads. Nothing here belongs to a student in this dashboard.',
+				'note'    => 'This is a sample report: a real assessment with the student\'s name changed, so you can see how a finished one reads.',
+				'row_note' => 'A real assessment with the student\'s name changed, for training, demonstrations and ads. Nothing in it can be edited.',
 				'fields'  => self::diagnostic(),
 				'threads' => self::threads( 'diagnostic' ),
 				'items'   => array(
 					BFTD_Items::PRIORITY => array(
 						array(
 							'text'    => 'Print the handwriting practice sheet and try five minutes a day',
-							'detail'  => 'The "Print Rhythm Leader" sheet is in Resources. Have Rowan say each prompt aloud as he writes the letter. Five minutes is plenty.',
+							'detail'  => 'The "Print Rhythm Leader" sheet is in Resources. Have Demo say each prompt aloud as he writes the letter. Five minutes is plenty.',
 							'section' => '',
 						),
 					),
 					BFTD_Items::REVIEW => array(
 						array(
 							'text'    => 'Read the baseline report before your review call',
-							'detail'  => 'You do not need to understand every number. Read the Assessment overview at the top and the letter to Rowan at the end, and bring any questions to the call.',
+							'detail'  => 'You do not need to understand every number. Read the Assessment overview at the top and the instructional plan at the end, and bring any questions to the call.',
 							'section' => '',
 						),
 					),
@@ -67,13 +79,13 @@ class BFTD_Sample {
 				'note'    => 'This is a sample progress report, filled in with real content so you can see how a finished one reads. Nothing here belongs to a student in this dashboard.',
 				'fields'  => self::progress(),
 				'threads' => self::threads( 'progress' ),
-				'eyebrow' => 'Rowan Ellery · Grade 3 · started 5 July 2026 · tutor Laurel Sanders',
+				'eyebrow' => 'Rowan Ellery · Grade 3 · started ' . BFTD_Time::day( self::ago( self::START_AGO ) ) . ' · tutor Laurel Sanders',
 				// Skills have a length and activities do not: a child is
 				// somewhere along the list of things this practice teaches,
 				// while the activity library is the ways of teaching them and
 				// nobody goes through all of it.
 				'kpis'    => array(
-					array( 16, 'sessions recorded' ),
+					array( self::held_count(), 'sessions recorded' ),
 					array( 14, 'skills we\'re building' ),
 					array( 6, 'texts read, up to Grade 4' ),
 					array( 18, 'activities completed' ),
@@ -126,7 +138,7 @@ class BFTD_Sample {
 	}
 
 	/* ------------------------------------------------------------------ */
-	/* Rowan Ellery, reading diagnostic                                    */
+	/* Demo Student, reading diagnostic                                    */
 	/* ------------------------------------------------------------------ */
 
 	/**
@@ -142,65 +154,64 @@ class BFTD_Sample {
 			return array(
 				'dxsec-1' => array(
 					array(
-						'name' => 'Dana Ellery', 'mine' => true, 'when' => '3 days ago',
-						'title' => 'Sunday, 5 July 2026 at 7:42 PM',
-						'body'  => 'Is 14 out of 40 as far behind as it sounds? He has always been slow at writing and I assumed that was just him.',
+						'name' => 'Demo Parent', 'mine' => true, 'when' => '3 days ago',
+						'title' => self::ago_title( 11, '7:42 PM' ),
+						'body'  => 'Is 25 out of 40 as far behind as it sounds? He has always been slow at writing and I assumed that was just him.',
 					),
 					array(
-						'name' => 'Candice Paluck', 'when' => '3 days ago',
-						'title' => 'Sunday, 5 July 2026 at 9:15 PM',
+						'name' => 'Laurel Sanders', 'when' => '3 days ago',
+						'title' => self::ago_title( 11, '9:15 PM' ),
 						'body'  => 'It is behind, but it is the most fixable thing on this report. Handwriting speed responds to a few minutes of the right practice per session, and it is not a measure of how bright he is. What it does do is slow everything else down, which is why we start here.',
 					),
 				),
 				'dxsec-2' => array(
 					array(
-						'name' => 'Dana Ellery', 'mine' => true, 'when' => '2 days ago',
-						'title' => 'Monday, 6 July 2026 at 8:02 PM',
+						'name' => 'Demo Parent', 'mine' => true, 'when' => '2 days ago',
+						'title' => self::ago_title( 10, '8:02 PM' ),
 						'body'  => 'What does /k/ /a/ /t/ mean when it is written with the slashes?',
 					),
 					array(
-						'name' => 'Candice Paluck', 'when' => '2 days ago',
-						'title' => 'Monday, 6 July 2026 at 8:40 PM',
-						'body'  => 'Slashes mean the <b>sound</b> rather than the letter. So /k/ is the sound at the start of cat and also at the start of kite, even though they are spelled differently. There is a full list of these marks in the legend at the end of the report.',
+						'name' => 'Laurel Sanders', 'when' => '2 days ago',
+						'title' => self::ago_title( 10, '8:40 PM' ),
+						'body'  => 'Slashes mean the <b>sound</b> rather than the letter. So /k/ is the sound at the start of cat and also at the start of kite, even though they are spelled differently.',
 					),
 				),
 				'dxsec-5' => array(
 					array(
-						'name' => 'Dana Ellery', 'mine' => true, 'when' => '2 days ago',
-						'title' => 'Monday, 6 July 2026 at 8:11 PM',
-						'body'  => 'Three out of twenty five was hard to read. Should we be doing spelling lists at home?',
+						'name' => 'Demo Parent', 'mine' => true, 'when' => '2 days ago',
+						'title' => self::ago_title( 10, '8:11 PM' ),
+						'body'  => 'Ten out of twenty five was hard to read. Should we be doing spelling lists at home?',
 					),
 					array(
-						'name' => 'Candice Paluck', 'when' => '2 days ago',
-						'title' => 'Monday, 6 July 2026 at 8:52 PM',
-						'body'  => 'Please do not. Lists ask him to memorise words he cannot yet hear the sounds in, so they tend to confirm to a child that spelling is something they are bad at. The score is low on purpose here, because the errors are what tell me which patterns to teach first.',
+						'name' => 'Laurel Sanders', 'when' => '2 days ago',
+						'title' => self::ago_title( 10, '8:52 PM' ),
+						'body'  => 'Please do not. Lists ask him to memorise words he cannot yet hear the sounds in, so they tend to confirm to a child that spelling is something they are bad at. The errors are what tell me which patterns to teach first.',
 					),
 				),
 			);
 		}
-
 		return array(
 			'sec-progress-overview' => array(
 				array(
 					'name' => 'Dana Ellery', 'mine' => true, 'when' => '5 days ago',
-					'title' => 'Monday, 1 September 2026 at 8:02 PM',
-					'body'  => 'Reading speed went from 40 to 64. Is that on track, or should it be faster by now?',
+					'title' => self::ago_title( self::MIDDLE_AGO - 2, '8:02 PM' ),
+					'body'  => 'Reading speed went from 12 to 64. Is that on track, or should it be faster by now?',
 				),
 				array(
 					'name' => 'Laurel Sanders', 'when' => '5 days ago',
-					'title' => 'Tuesday, 2 September 2026 at 8:40 AM',
-					'body'  => 'That is 24 words per minute in two months, which is ahead of where I expected him. The Grade 3 benchmark is 112, so he is not there yet, but the shape of the line matters more than the number and this line is steep.',
+					'title' => self::ago_title( self::MIDDLE_AGO - 3, '8:40 AM' ),
+					'body'  => 'That is more than fifty words a minute in seven weeks, which is ahead of where I expected him. The Grade 3 benchmark is 112, so he is not there yet, but the shape of the line matters more than the number and this line is steep.',
 				),
 			),
 			'sec-activity-map' => array(
 				array(
 					'name' => 'Dana Ellery', 'mine' => true, 'when' => '8 days ago',
-					'title' => 'Saturday, 30 August 2026 at 6:48 PM',
+					'title' => self::ago_title( 30, '6:48 PM' ),
 					'body'  => 'Why do some skills keep coming back after they were taught? I thought once he had it we would move on.',
 				),
 				array(
 					'name' => 'Laurel Sanders', 'when' => '8 days ago',
-					'title' => 'Sunday, 31 August 2026 at 11:20 AM',
+					'title' => self::ago_title( 29, '11:20 AM' ),
 					'body'  => 'That spacing is deliberate. A skill met once is recognised, a skill met again three sessions later is owned. It is the difference between this and a programme that gates each step until it is mastered and then never returns to it.',
 				),
 			),
@@ -218,221 +229,173 @@ class BFTD_Sample {
 	 */
 	private static function dx_bodies() {
 		return array(
-			'dxsec-1' => array( 'body_after' => <<<'HTML'
-<p>Rowan willingly completed this part of the assessment. He found the activity challenging, which tells us he would benefit from additional alphabet handwriting practice. As observed during both this activity and his spelling assessment, Rowan lacks lowercase letter formation skills, lacks discernment between capital and lowercase letters, and lacks automaticity, which is the ability to write smoothly, evenly and without conscious effort.</p>
-<p>These weaknesses negatively affect reading and writing. Each session will therefore include five minutes of explicit handwriting instruction. Practising printing at home between sessions will also help.</p>
-HTML,
-			),
-			// Only what is about this child. The introduction, the results
-			// table and the standing answer about the method all come from
-			// the schema, so the sample cannot drift from what a real report
-			// says: they are the same wording, resolved the same way.
-			'dxsec-2' => array( 'body_after' => <<<'HTML'
-<p>Identifying individual sounds within words was challenging for Rowan, which is very common for developing readers. The good news is that sound by sound awareness is a skill that can be explicitly taught and strengthened. This is one of the key areas where Evidence-Based Literacy Instruction is especially effective.</p>
-HTML,
-			),
-
-			// Only what is about this child. The introduction, both tables and
-			// the standing answer all come from the schema.
-			'dxsec-3' => array( 'body_after' => <<<'HTML'
-<p>Rowan&#8217;s independent reading level is currently Grade 1 and his instructional level is Grade 2. To support his progress we will bring the Switch It activity into sessions. It pairs especially well with this method for students who are still developing strong word identification, because it combines phonemic awareness, phonics, spelling and reading into one integrated activity.</p>
-<p>At this stage the most supportive home practice is <strong>listening to an audiobook while the eyes follow the matching text</strong>. Audiobooks give exposure to rich vocabulary, background knowledge and strong language models, and having the eyes track printed words while listening strengthens word recognition, sound to spelling connections and visual attention to print.</p>
-<p>All direct reading, spelling and handwriting instruction is provided during sessions. <strong>There is no expectation of drilling, memorisation or extra teaching at home.</strong></p>
-HTML,
-			),
-
-			// Only what is about this child. The introduction, both tables and
-			// the two standing explanations all come from the schema.
-			'dxsec-4' => array( 'body_after' => <<<'HTML'
-<p>Rowan read 40 words correctly in one minute on a Grade 3 passage, well short of the Grade 3 benchmark, which tells us his reading fluency is still developing. We will apply the strategies set out in the word reading section to build it systematically.</p>
-HTML,
-			),
-
-			// Only what is about this child. The introduction, the results and
-			// the standing answer all come from the schema.
-			'dxsec-5' => array( 'body_after' => <<<'HTML'
-<p>Rowan has difficulty applying multi-letter spellings, where two, three or four letters work together to represent a single sound. This is a very teachable skill, and it is one this method introduces in a way that accelerates learning, using clear sound to symbol strategies. Spelling, reading and writing are integrated throughout instruction, so the skills build together rather than in isolation.</p>
-<p>Rowan is sometimes unsure when to use uppercase and lowercase letters. He also tends to omit, insert or place spellings in the wrong order. That reflects phonemic awareness, the ability to identify individual sounds in words, which is critical to reading and spelling because that is how the brain stores language. The brain maps sounds to print.</p>
-HTML,
-			),
-
-			'dxsec-6' => array( 'body' => <<<'HTML'
-<p>Rowan was encouraged to write a sentence or a short paragraph, depending on his comfort and ability. We chose the topic together, something that interested him and felt manageable. If a student&#8217;s anxiety rises or the task becomes overwhelming we pause for a brain break or move on. The goal is to build confidence, not pressure.</p>
-<p><strong>This is the only time a student is asked to write without being helped to correct their writing.</strong></p>
-HTML,
-				'body_after' => <<<'HTML'
-<p><strong>Transcribed for clarity:</strong> I like to travel the world.</p>
-<h3>Notes</h3>
-<p>Rowan willingly provided an independent writing sample. Writing conventions, end punctuation, capitalisation and complete sentence structure will be taught as part of integrated literacy instruction rather than as a separate subject.</p>
-<h3>How our method helps</h3>
-<p>Writing is not saved for the end. It is part of every activity from the first session, because writing a word is what proves a student can hear its sounds and choose spellings for them. Conventions are taught inside real sentences the student has written, rather than as a worksheet about commas.</p>
+			// Only what the tutor typed. Every introduction and every "How our
+			// method helps" comes from the schema, so the sample cannot drift
+			// from what a real report says.
+			'dxsec-6' => array( 'body_after' => <<<'HTML'
+<p>Grammar: "We skate board" should be "We skateboard" or "We go skateboarding." Skateboard is one word, and after "go" the activity takes -ing.</p>
+<p>As the subject of a sentence "Me and my friends" should read "My friends and I."</p>
+<p>Writing prompt: Demo used the sentence-starter provided by tutor: "My favourite activity is ..." Prompted a second time to write a second sentence: "Do you do it alone, with friends, or as a competition?</p>
 HTML,
 			),
 		);
 	}
 
+	/**
+	 * A real initial diagnostic with anything that could identify the student
+	 * changed (Karl, 1.224.3: "Strip identifiers"): the scores, marks and
+	 * ticks are real; the name, birth date, school, dates and the words of
+	 * the writing sample are made up.
+	 */
 	private static function diagnostic() {
+		$sample_img = array( BFTD_URL . 'assets/img/work-sample.svg' );
 		$out = array(
 
 			// The student's own record, which the heading line draws on.
 			'student' => array(
-				'birth_date' => '2018-03-14',
+				// Made up: nothing here identifies the real student.
+				'birth_date' => '2015-04-17',
 				'school'     => 'Cedar Hollow Elementary',
-				'grade'      => '3',
+				'grade'      => '6',
 			),
 
+			// The overview is the practice's standing wording, from the schema.
 			'sec-assessment-overview' => array(
-				// A programme always begins with the initial assessment, and
-				// this sample is the baseline its hero line says it is.
 				'kind'        => 'initial',
-				'assessed_on' => '2026-07-05',
+				'assessed_on' => self::ago( 12 ),
 				'assessed_by' => '',
-				'overview'    => '<p>This diagnostic establishes a baseline of Rowan&#8217;s reading and writing strengths and challenges across six core literacy areas. It is not a formal evaluation. It is designed to guide instructional planning should tutoring move forward.</p>'
-					. '<p>Rowan took part in a comprehensive assessment covering six skill areas. The results give a baseline profile of his current literacy and inform an individual plan using Evidence-Based Literacy Instruction.</p>'
-					. '<p>He told me he learned more in fifty minutes online during the assessment than he had all last school year, and he left excited to begin.</p>',
 			),
 
-			// Fourteen of the sixteen letters he wrote were correct, the
-			// baseline the progress report's handwriting figure starts from.
-			// The bar is that against the goal of 40, which the page works
-			// out, and the two tables under the prose are drawn, not typed.
 			'dxsec-1' => array(
-				'score'     => '14',
-				'written'   => '16',
-				'marking'   => array(
-					'lowercase' => 'He reached p, with the order reversed for m and n. The letter e was illegible and counted as an error.',
-					'bottom_up' => 'Rowan wrote his letters top to bottom.',
-					'capitals'  => 'Some confusion between upper and lowercase.',
-					// Reversals is left blank on purpose, so the sample shows
-					// what a rule with nothing to report looks like.
+				'score'   => '25',
+				'written' => '26',
+				'marking' => array(
+					'lowercase' => array( 'mark' => 'yes', 'note' => '' ),
+					'bottom_up' => array( 'mark' => '', 'note' => 'Not an issue. Formed letters top to bottom' ),
+					'capitals'  => array( 'mark' => 'yes', 'note' => 'Some capital/lower-case confusion. 4 letters written as capital letters: K, N, O, P.' ),
+					'direction' => array( 'mark' => '', 'note' => 'Directionality not an issue. Lifted pencil when formed and instead of a continuous flow (no lifting pencil)' ),
+					'omitted'   => array( 'mark' => 'yes', 'note' => 'wrote S for X' ),
 				),
-				'images'    => array( BFTD_URL . 'assets/img/work-sample.svg' ),
+				'notes_picks' => array( 'benchmark:below', 'behaviour:polite' ),
 			),
 
-			// Twenty of the thirty-six sounds, past halfway, so the strip of
-			// cards shows more than one colour. The bar is that against the
-			// fixed target of 36, which the page works out, and the results
-			// table under the prose is drawn rather than typed.
 			'dxsec-2' => array(
-				'score'     => '20',
-				'score_of'  => '36',
-				'images'    => array( BFTD_URL . 'assets/img/work-sample.svg' ),
+				'score'        => '35',
+				'score_of'     => '36',
+				'errors_seen'  => array( 'strong', 'unfamiliar', 'confident', 'omits' ),
+				'errors_notes' => array( 'omits' => 'Not an established pattern. Missed only 1 sound out of 36.' ),
+				'notes_picks'  => array( 'behaviour:polite' ),
 			),
 
-			// Grade 1, where the progress report's reading level chart starts.
-			// The levels table under the prose is the tutor's own reading of
-			// the three bands; the table above it explaining what those bands
-			// mean is fixed and drawn by the schema.
 			'dxsec-3' => array(
 				'score'         => 'grade-1',
-				'instructional' => 'grade-2',
-				'frustration'   => 'grade-3',
-				// No work sample here on purpose. Reading a word list aloud
-				// leaves nothing behind to photograph, and the field is still
-				// offered in case a tutor has the scoring sheet.
+				'instructional' => 'grade-3',
+				'frustration'   => 'grade-4',
+				'notes_picks'   => array( 'level:two', 'behaviour:polite' ),
 			),
 
-			// A Grade 3 passage: 46 words with 6 errors, 40 correct a minute,
-			// the first point on the progress report's fluency chart. The bar
-			// is that against the Grade 3 norm, worked out from the grade
-			// chosen rather than from a percentage anybody typed.
 			'dxsec-4' => array(
-				'form'         => 'passage',
-				'words'        => '46',
-				'errors'       => '6',
-				'norm'         => 'grade-3',
-				'images'       => array( BFTD_URL . 'assets/img/work-sample.svg' ),
+				'form'          => 'passage',
+				'grade_read'    => 'grade-2',
+				'words'         => '79',
+				'errors'        => '3',
+				'norm'          => 'grade-6',
+				'images'        => $sample_img,
+				'notes_passage' => array( 'behaviour:polite', 'sounded:flat', 'sounded:skipped', 'speed:two' ),
 			),
 
-			// Fifty-seven of eighty-nine individual spellings, but three of the
-			// twenty-five whole words. The card reports the whole words,
-			// because that is the figure with a denominator to measure it
-			// against, and the bar is that fraction.
 			'dxsec-5' => array(
-				'word_list'    => 'grade-1',
-				'spellings'    => '57',
-				'spellings_of' => '89',
-				'score'        => '3',
+				'word_list'    => 'grade-2',
+				'spellings'    => '81',
+				'spellings_of' => '99',
+				'score'        => '10',
 				'score_of'     => '25',
-				// Answers against the fixed list, not rows of its own.
-				'challenges' => array(
-					'reversals' => array( 'value' => 'no' ),
-					'omits'     => array( 'value' => 'yes', 'note' => 'Omitted the n in junk, the t in gift and the l in slap.' ),
-					'multi'     => array( 'value' => 'yes', 'note' => 'The pattern behind most of the errors on the list.' ),
-					'inserts'   => array( 'value' => 'yes' ),
-					'order'     => array( 'value' => 'yes', 'note' => 'Wrote payl for play.' ),
+				'challenges'   => array(
+					'reversals'      => array( 'value' => 'no' ),
+					'omits'          => array( 'value' => 'yes', 'note' => 'In the word judge, the final sound /j/ not represented. Wrote "ie" for "dge."' ),
+					'inserts'        => array( 'value' => 'yes', 'note' => 'Added /i/ as in bit to his spelling of nurse. Spelled it (nris)' ),
+					'multi'          => array( 'value' => 'yes' ),
+					'order'          => array( 'value' => 'no' ),
+					'in_order'       => array( 'value' => 'yes', 'note' => 'with the exception of adding one sound to his spelling of nurse' ),
+					'conventions'    => array( 'value' => 'yes', 'note' => 'Example: how to spell /j/ and /ch/ at the end of a word' ),
+					'affixes'        => array( 'value' => 'yes', 'note' => 'example: -tion in nation' ),
+					'matches_sounds' => array( 'value' => 'yes', 'note' => 'identified every sound. Only exception: added to his spelling of nurse' ),
 				),
-				'images' => array( BFTD_URL . 'assets/img/work-sample.svg' ),
+				'images'      => $sample_img,
+				'notes_picks' => array( 'behaviour:polite' ),
 			),
 
-			// Two fixed lists, answered. The card counts how many were marked
-			// yes against how many were answered at all, so both figures come
-			// from the same rows and neither is typed.
 			'dxsec-6' => array(
 				'conventions' => array(
-					'indent'      => array( 'value' => 'na',  'note' => 'Only one sentence written.' ),
-					'caps_start'  => array( 'value' => 'no',  'note' => 'Sentences were not defined by end marks. Capital letters used inappropriately.' ),
-					'caps_proper' => array( 'value' => 'na',  'note' => 'Capital letters used inappropriately.' ),
-					'end_punct'   => array( 'value' => 'no',  'note' => 'No punctuation was used.' ),
-					'other_punct' => array( 'value' => 'no',  'note' => 'No punctuation was used.' ),
-					'spaces'      => array( 'value' => 'no' ),
-					'each_sound'  => array( 'value' => 'no',  'note' => 'Omitted spellings for sounds in like, travel and world.' ),
-					'misspelled'  => array( 'value' => 'yes', 'note' => 'Five misspelled out of six words in total.' ),
-					'complete'    => array( 'value' => 'no' ),
-					'order'       => array( 'value' => 'na' ),
-					'multisyll'   => array( 'value' => 'yes', 'note' => 'One.' ),
+					'indent'      => array( 'value' => 'na',  'note' => 'sample too short to assess' ),
+					'caps_start'  => array( 'value' => 'yes' ),
+					'caps_proper' => array( 'value' => 'na',  'note' => 'No proper nouns were used.' ),
+					'end_punct'   => array( 'value' => 'yes' ),
+					'other_punct' => array( 'value' => 'na',  'note' => 'No additional punctuation was required. Sample too short to assess.' ),
+					'spaces'      => array( 'value' => 'yes' ),
+					'complete'    => array( 'value' => 'yes' ),
+					'grammar'     => array( 'value' => 'no',  'note' => 'See Notes below' ),
+					'order'       => array( 'value' => 'na',  'note' => 'sample too short to assess' ),
+					'each_sound'  => array( 'value' => 'no',  'note' => 'missed spelling of 3 sounds in the word "afternoon:" /t/, /er/ and /n/' ),
+					// Stored the way the editor stores a cross on this row:
+					// it has spelling errors.
+					'misspelled'  => array( 'value' => 'yes', 'note' => 'spelled FAVRET for favourite, AFUNOON for afternoon, SKAT for skate, FRENDS for friends, PRACTISE for practice' ),
+					'multisyll'   => array( 'value' => 'yes', 'note' => 'favourite, afternoon, practice. Skateboard not counted because wrote it as two separate words. Great effort using multisyllable words!' ),
 				),
-				'images' => array( BFTD_URL . 'assets/img/work-sample.svg' ),
+				'images'      => $sample_img,
+				'notes_picks' => array( 'behaviour:polite', 'idea:prompted', 'support:starter' ),
 			),
 
 			'sec-strengths-areas-for-growth' => array(
-				'strengths' => array(
-					array( 'item' => 'Cooperative, willing and fully engaged throughout the assessment' ),
-					array( 'item' => 'Strong self-awareness: he recognises and can explain his own reading confusion' ),
-					array( 'item' => 'High motivation and buy-in, eager to begin and felt he learned a great deal' ),
-					array( 'item' => 'No letter reversals of b, d, p or q, and left-to-right directionality is intact' ),
-				),
-				'growth' => array(
-					array( 'item' => 'Phonemic awareness, hearing individual sounds in sequence, currently 20 of 36' ),
-					array( 'item' => 'Applying multi-letter spelling patterns, where two to four letters spell one sound' ),
-					array( 'item' => 'Handwriting automaticity, consistent lowercase formation, and telling upper from lowercase' ),
-					array( 'item' => 'Oral reading fluency, independent level Grade 1 at 40 correct words per minute' ),
-					array( 'item' => 'Writing conventions: end punctuation, capitalisation and complete sentences' ),
-				),
+				'strengths_picks' => self::picks( array(
+					'Handwriting'        => array( 'No letter reversals — None of the letters were mirrored or flipped. e.g. b/d, p/q, n/u, s, z, j, J, N, / e, g, k, a', 'Writes the alphabet in the correct order' ),
+					'Phonemic Awareness' => array( 'Separates simple three-sound words (CVC) into sounds with complete accuracy: e.g., sat, rug, win', 'Separates words with consonant blends into sounds accurately: e.g., fast, school' ),
+					'Spelling'           => array( 'Spells every sound in simple three-sound words (CVC)', 'Writes the spellings for each sound in the correct order', 'Spells short vowel sounds correctly, as in bat, bet, bit, bot, but', 'Attempts every spelling word' ),
+					'Writing'            => array( 'Attempts longer, multisyllable words in writing' ),
+					'Personal'           => array( 'Keeps going when tasks get difficult', 'Polite and respectful' ),
+				) ),
+				'growth_picks' => self::picks( array(
+					'Handwriting' => array( 'Handwriting automaticity. Letter-writing speed is below benchmark', 'Writing letters in alphabet in order. Some letters skipped or out of sequence', 'Lowercase letter formation. Some letters not yet shaped correctly', 'Mixes up upper-case and lower-case letters' ),
+					'Word Reading Level (San Diego Quick Assessment)' => array( 'Reads word lists well below enrolled grade level' ),
+					'Reading Fluency' => array( 'Reading rate (words correct per minute) well below enrolled grade level', 'Reading with expression and natural phrasing (prosody)' ),
+					'Spelling'        => array( 'Leaving out sounds when spelling', 'Adding extra sounds when spelling', 'Spellings that use 2, 3, or 4 letters for one sound — e.g., <ee>, <igh>, <ough>', 'Spelling word endings — e.g., <ed>, <tion>, <ous>, <ate>' ),
+					'Writing'         => array( 'Coming up with a writing idea independently', 'Grammar in writing', 'Using descriptive words to add detail' ),
+				) ),
 			),
 
-			'sec-recommended-approach' => array(
-				'body' => '<p>These results point to a clear starting place: instruction built on sound. EBLI teaches one flexible skill and applies it to everything a student reads and writes. Hear the sounds in a whole word, match those sounds to the letters that spell them, then use that same thinking to both read and spell.</p>'
-					. '<p>Starting from sounds in whole words, rather than matching letters or letter names to sounds in isolation, is what makes reading come faster. This research-aligned approach is called speech-to-print, or linguistic phonics.</p>'
-					. '<ul>'
-					. '<li>It folds multiple skills into every session: phonemic awareness, phonics, spelling, vocabulary, reading, writing and handwriting.</li>'
-					. '<li>There are no rules to memorise. Your child sorts words by pattern: the same sound can be spelled several ways, and the same letters can make different sounds.</li>'
-					. '<li>Patterns return on a spiral, repeated and spaced over time, so your child never has to master one step before moving to the next.</li>'
-					. '<li>A lower cognitive load means progress comes faster still. Many students grow one to three grade levels, sometimes more, in a single year.</li>'
-					. '</ul>',
-			),
+			// The recommended approach is the practice's standing wording.
 
 			'sec-instructional-plan' => array(
-				'frequency' => '2 sessions per week',
-				'duration'  => 'Reassessed at Activity 70 and Activity 140',
-				'body' => '<ul>'
-					. '<li>Consistent EBLI-based instruction, two sessions per week.</li>'
-					. '<li>Reinforce the core elements: each sound can be represented by one to four letters, a single sound can be spelled several ways, a single spelling can represent several sounds, and a strategy for decoding multisyllable words.</li>'
-					. '<li>Reinforce spelling conventions through word sorts and patterns rather than memorisation or flashcards, such as when to use ck or k at the end of a word, c or k at the beginning, and ch or tch at the end.</li>'
-					. '<li>Teach these as part of integrated literacy instruction during creative writing activities.</li>'
-					. '<li>Include brief structured alphabet handwriting practice, three to five minutes per session, to build automaticity.</li>'
-					. '<li>Progress updates, including activities introduced and completed, shared through this dashboard and available at any time.</li>'
-					. '</ul>',
+				'intro' => '<p>The diagnostic showed Demo&#8217;s strengths and the areas that need more support. This plan turns those results into next steps and sets out the skills we&#8217;ll focus on. Each activity builds several skills at once. Reading and spelling are taught through sounds, not letter names. Patterns and strategies, not rules. Steady forward movement with spiral review, not having to master each step before moving on. Together, these speed up reading and spelling progress. Along the way, you&#8217;ll get regular updates.</p>',
+				// Every line of the practice's list but the one for an emerging reader.
+				'lines' => array_values( array_filter( BFTD_Schema::master_lines( 'sec-instructional-plan', 'lines' ), function ( $l ) {
+					return 0 !== strpos( wp_strip_all_tags( (string) $l ), 'As the student is an emerging reader' );
+				} ) ),
+				'gaps'  => array( 'gaps:letters', 'gaps:fluency', 'gaps:multi', 'gaps:endings', 'gaps:rules', 'gaps:applying', 'gaps:writing' ),
 			),
 
 		);
 
-		// The six assessment sections are written out separately because they
-		// are documents rather than values, and reading them beside a list of
-		// scores makes both harder to follow.
 		foreach ( self::dx_bodies() as $sid => $parts ) {
 			if ( isset( $out[ $sid ] ) ) $out[ $sid ] = array_merge( $out[ $sid ], $parts );
 		}
+		return $out;
+	}
+
+	/** A date so many days before today, Y-m-d, in the site's time zone. */
+	public static function ago( $days ) {
+		return BFTD_Time::add_days( BFTD_Time::today(), -(int) $days );
+	}
+
+	/** "Thursday, 26 November 2026 at 7:42 PM", so many days ago. */
+	private static function ago_title( $days, $time ) {
+		return BFTD_Time::day( self::ago( $days ), 'l, j F Y' ) . ' at ' . $time;
+	}
+
+	/** A tick list as saved: heading => items, as array( h, t ) pairs. */
+	private static function picks( $lists ) {
+		$out = array();
+		foreach ( $lists as $h => $items ) foreach ( $items as $t ) $out[] = array( 'h' => $h, 't' => $t );
 		return $out;
 	}
 
@@ -630,24 +593,48 @@ HTML,
 		);
 	}
 
+	/**
+	 * Tuesdays and Thursdays from the initial assessment to two days ago,
+	 * less the one the family moved, which is made up the day after.
+	 */
+	private static function session_days() {
+		$days = array();
+		for ( $d = self::START_AGO - 1; $d >= 2; $d-- ) {
+			$ymd = self::ago( $d );
+			if ( in_array( BFTD_Time::weekday( $ymd ), array( 2, 4 ), true ) ) $days[] = $ymd;
+		}
+		return $days;
+	}
+
+	/** The session the family moved: the eleventh, made up the next day. */
+	private static function moved() {
+		$days = self::session_days();
+		return array( 'on' => $days[10], 'madeup' => BFTD_Time::add_days( $days[10], 1 ) );
+	}
+
+	/** How many sessions went ahead. */
+	public static function held_count() {
+		return count( self::session_days() );
+	}
+
 	private static function lessons() {
-		$plan = array(
-			1 => array( '2026-07-07', array( array( 'Alphabet Handwriting Practice', 1 ), array( '1 to 4 Letters Spell a Sound', 1 ), array( 'Phoneme Manipulation: Deletion', 1 ), array( 'Sound Lines', 1 ), array( 'Consonant-e Pattern', 1 ) ) ),
-			2 => array( '2026-07-09', array( array( 'Double Consonant', 1 ) ) ),
-			3 => array( '2026-07-13', array( array( 'Phoneme Manipulation: Deletion', 0 ), array( 'Same Sound / Different Spelling', 1 ), array( 'Multisyllable Sound Lines', 1 ) ) ),
-			4 => array( '2026-07-14', array( array( 'Sound Lines', 0 ) ) ),
-			5 => array( '2026-07-21', array( array( 'Alphabet Handwriting Practice', 0 ), array( 'Read, Read Back, Read Again', 1 ), array( 'Sound Search Activity', 1 ) ) ),
-			6 => array( '2026-07-23', array( array( 'Alphabet Handwriting Practice', 0 ), array( 'Read, Read Back, Read Again', 0 ) ) ),
-			7 => array( '2026-07-28', array( array( 'Alphabet Handwriting Practice', 0 ), array( 'Phoneme Manipulation: Deletion', 0 ), array( 'Read, Read Back, Read Again', 0 ) ) ),
-			8 => array( '2026-07-30', array( array( 'Handwriting Fluency with a Metronome', 1 ), array( 'Multisyllable Split Word Reading', 1 ) ) ),
-			9 => array( '2026-08-04', array( array( 'Phoneme Manipulation: Deletion', 0 ), array( 'Multisyllable Sound Lines', 0 ), array( 'Handwriting Fluency with a Metronome', 0 ), array( 'Same Spelling / Different Sound', 1 ) ) ),
-			10 => array( '2026-08-06', array( array( 'Handwriting Fluency with a Metronome', 0 ), array( 'Multisyllable Split Word Reading', 0 ) ) ),
-			11 => array( '2026-08-11', array( array( 'Read, Read Back, Read Again', 0 ) ) ),
-			12 => array( '2026-08-13', array( array( 'Key word, Action, Thing (KAT)', 1 ) ) ),
-			13 => array( '2026-08-18', array( array( 'Phoneme Manipulation: Deletion', 0 ), array( 'Key word, Action, Thing (KAT)', 0 ), array( 'High Frequency Words', 1 ) ) ),
-			14 => array( '2026-08-20', array( array( 'Same Sound / Different Spelling', 0 ), array( 'High Frequency Words', 0 ), array( 'Listen, Tally, Say, Write (LTSW)', 1 ) ) ),
-			15 => array( '2026-08-25', array( array( 'Homophones', 1 ) ) ),
-			16 => array( '2026-09-03', array( array( 'Read, Read Back, Read Again', 0 ), array( 'Key word, Action, Thing (KAT)', 0 ), array( 'Multisyllable Spelling', 1 ) ) ),
+		$cycle = array(
+			1 => array( array( array( 'Alphabet Handwriting Practice', 1 ), array( '1 to 4 Letters Spell a Sound', 1 ), array( 'Phoneme Manipulation: Deletion', 1 ), array( 'Sound Lines', 1 ), array( 'Consonant-e Pattern', 1 ) ) ),
+			2 => array( array( array( 'Double Consonant', 1 ) ) ),
+			3 => array( array( array( 'Phoneme Manipulation: Deletion', 0 ), array( 'Same Sound / Different Spelling', 1 ), array( 'Multisyllable Sound Lines', 1 ) ) ),
+			4 => array( array( array( 'Sound Lines', 0 ) ) ),
+			5 => array( array( array( 'Alphabet Handwriting Practice', 0 ), array( 'Read, Read Back, Read Again', 1 ), array( 'Sound Search Activity', 1 ) ) ),
+			6 => array( array( array( 'Alphabet Handwriting Practice', 0 ), array( 'Read, Read Back, Read Again', 0 ) ) ),
+			7 => array( array( array( 'Alphabet Handwriting Practice', 0 ), array( 'Phoneme Manipulation: Deletion', 0 ), array( 'Read, Read Back, Read Again', 0 ) ) ),
+			8 => array( array( array( 'Handwriting Fluency with a Metronome', 1 ), array( 'Multisyllable Split Word Reading', 1 ) ) ),
+			9 => array( array( array( 'Phoneme Manipulation: Deletion', 0 ), array( 'Multisyllable Sound Lines', 0 ), array( 'Handwriting Fluency with a Metronome', 0 ), array( 'Same Spelling / Different Sound', 1 ) ) ),
+			10 => array( array( array( 'Handwriting Fluency with a Metronome', 0 ), array( 'Multisyllable Split Word Reading', 0 ) ) ),
+			11 => array( array( array( 'Read, Read Back, Read Again', 0 ) ) ),
+			12 => array( array( array( 'Key word, Action, Thing (KAT)', 1 ) ) ),
+			13 => array( array( array( 'Phoneme Manipulation: Deletion', 0 ), array( 'Key word, Action, Thing (KAT)', 0 ), array( 'High Frequency Words', 1 ) ) ),
+			14 => array( array( array( 'Same Sound / Different Spelling', 0 ), array( 'High Frequency Words', 0 ), array( 'Listen, Tally, Say, Write (LTSW)', 1 ) ) ),
+			15 => array( array( array( 'Homophones', 1 ) ) ),
+			16 => array( array( array( 'Read, Read Back, Read Again', 0 ), array( 'Key word, Action, Thing (KAT)', 0 ), array( 'Multisyllable Spelling', 1 ) ) ),
 		);
 
 		/*
@@ -659,17 +646,25 @@ HTML,
 		 * nothing but attended sessions would show an empty missed table and
 		 * a clean sheet — neither of which demonstrates anything.
 		 */
+		// Every session day, each taking the next lesson of the cycle; the
+		// moved one is held the day after instead.
+		$moved = self::moved();
+		$plan  = array();
+		foreach ( self::session_days() as $i => $day ) {
+			$plan[ $i + 1 ] = array( $day === $moved['on'] ? $moved['madeup'] : $day, $cycle[ ( $i % 16 ) + 1 ][0] );
+		}
+
 		$cancelled = array(
-			17 => array(
-				'session_date'   => '2026-08-07',
+			9999 => array(
+				'session_date'   => $moved['on'],
 				'status'         => 'rescheduled',
 				'missed_by'      => 'family',
 				'missed_why'     => 'Family away',
-				'missed_madeup'  => '2026-08-11',
+				'missed_madeup'  => $moved['madeup'],
 				// Stamped on save in a real practice. Written out here because
 				// the sample has no save to stamp it.
 				'missed_marked_by' => 0,
-				'missed_marked_at' => '2026-08-06 09:12:00',
+				'missed_marked_at' => BFTD_Time::add_days( $moved['on'], -1 ) . ' 09:12:00',
 			),
 		);
 
@@ -702,6 +697,8 @@ HTML,
 			13 => array( array( 'title' => 'Rook of the Pines', 'level' => 'Grade 4' ),
 			             array( 'title' => 'A Time at the Lake', 'level' => 'Grade 2' ) ),
 			16 => array( array( 'title' => 'This is North America', 'level' => 'Grade 4' ) ),
+			22 => array( array( 'title' => 'The Mean Green Dragon', 'level' => 'Grade 3' ) ),
+			27 => array( array( 'title' => 'This is North America', 'level' => 'Grade 4' ) ),
 		);
 
 		// Morphology matrices studied, so the sample shows the band they build
@@ -766,31 +763,27 @@ HTML,
 	private static function dx_for_progress() {
 		return array(
 			'sec-assessment-overview' => array(
-				'kind'        => 'interim',
-				'assessed_on' => '2026-09-01',
-				'overview'    => '<p>Rowan was reassessed on 1 September, eight weeks after his baseline. Every one of the six areas has moved, and two of them have moved a long way: handwriting automaticity from 14 letters a minute to 29, and passage reading from 40 words a minute to 64.</p>'
-					. '<p>His independent reading level is now Grade 2. That is the number families ask about most, and it is the slowest one to move, so a full level in eight weeks is ahead of what I expected when we started.</p>',
+				'kind'        => 'final',
+				'assessed_on' => self::ago( self::FINAL_AGO ),
+				'overview'    => '<p>Rowan&#8217;s final assessment shows every one of the six areas has moved a long way since he started. He began reading at Preprimer, twelve words a minute on the Kindergarten word list, and hearing 16 of the 36 sounds in the segmenting task. He now reads at Grade 3, his own grade, at 119 correct words a minute on a Grade 3 passage, above the Grade 3 benchmark of 112, and hears every sound.</p>'
+					. '<p>His reading grade level is the number families ask about most, and the slowest to move, so three levels in this time is an outstanding result.</p>',
 			),
-			'dxsec-1' => array( 'score' => '29', 'written' => '32' ),
+			'dxsec-1' => array( 'score' => '42', 'written' => '43' ),
 			'dxsec-2' => array( 'score' => '36', 'score_of' => '36' ),
-			'dxsec-3' => array( 'score' => 'grade-2' ),
-			// Two of the six work their score out rather than being told it:
-			// fluency is the words read less the errors, and writing is a
-			// count of the points marked yes. Handing those a score directly
-			// would be filling in a field nobody can fill in, and the card
-			// would come out blank — which it did.
-			'dxsec-4' => array( 'form' => 'passage', 'words' => '71', 'errors' => '7', 'norm' => 'grade-3' ),
-			'dxsec-5' => array( 'score' => '75', 'score_of' => '79' ),
+			'dxsec-3' => array( 'score' => 'grade-3' ),
+			// Fluency is the words read less the errors, and writing is a
+			// count of the points marked yes, so neither is given a score.
+			'dxsec-4' => array( 'form' => 'passage', 'grade_read' => 'grade-3', 'words' => '122', 'errors' => '3', 'norm' => 'grade-3' ),
+			'dxsec-5' => array( 'word_list' => 'grade-3', 'spellings' => '93', 'spellings_of' => '99', 'score' => '21', 'score_of' => '25' ),
 			'dxsec-6' => array(
 				'conventions' => self::writing_marks( array(
-					'indent' => 'no', 'caps_start' => 'yes', 'caps_proper' => 'yes', 'end_punct' => 'yes',
-					'other_punct' => 'no', 'spaces' => 'yes', 'each_sound' => 'yes', 'misspelled' => 'yes',
-					'complete' => 'yes', 'order' => 'yes', 'multisyll' => 'yes',
+					'indent' => 'yes', 'caps_start' => 'yes', 'caps_proper' => 'yes', 'end_punct' => 'yes',
+					'other_punct' => 'yes', 'spaces' => 'yes', 'complete' => 'yes', 'grammar' => 'yes',
+					'order' => 'yes', 'each_sound' => 'yes', 'misspelled' => 'no', 'multisyll' => 'yes',
 				) ),
 			),
 		);
 	}
-
 	/** A checklist answer set, in the shape the checklist field stores. */
 	private static function writing_marks( $answers ) {
 		$out = array();
@@ -834,22 +827,22 @@ HTML,
 	 */
 	private static function sample_fluency() {
 		$target = BFTD_Schema::grade_target_wcpm( '3' );
+		$p = function ( $id, $kind, $when, $ago, $wpm, $total ) {
+			$on = self::ago( $ago );
+			return array( 'report' => $id, 'kind' => $kind, 'when' => $when, 'on' => $on, 'ts' => BFTD_Time::stamp( $on ),
+				'rank' => $wpm, 'level' => $wpm . ' wpm', 'total' => $total );
+		};
 		return array(
+			// Twelve words a minute on the Kindergarten word list to start
+			// (a real initial assessment's figure), then Grade 3 passages.
 			'points' => array(
-				array( 'report' => 995001, 'kind' => 'initial', 'when' => 'Initial',
-					'on' => '2026-07-05', 'ts' => BFTD_Time::stamp( '2026-07-05' ),
-					'rank' => 40, 'level' => '40 wpm', 'total' => 48 ),
-				array( 'report' => 995002, 'kind' => 'interim', 'when' => 'Interim',
-					'on' => '2026-08-04', 'ts' => BFTD_Time::stamp( '2026-08-04' ),
-					'rank' => 52, 'level' => '52 wpm', 'total' => 58 ),
-				array( 'report' => self::DX_ID, 'kind' => 'interim', 'when' => 'Interim',
-					'on' => '2026-09-01', 'ts' => BFTD_Time::stamp( '2026-09-01' ),
-					'rank' => 64, 'level' => '64 wpm', 'total' => 68 ),
+				$p( 995001, 'initial', 'Initial', self::START_AGO, 12, 12 ),
+				$p( 995002, 'middle',  'Middle',  self::MIDDLE_AGO, 64, 70 ),
+				$p( self::DX_ID, 'final', 'Final', self::FINAL_AGO, 119, 122 ),
 			),
 			'target' => array( 'rank' => $target, 'level' => $target . ' wpm' ),
 		);
 	}
-
 	/**
 	 * Where a programme is up to, and the three cards that say so.
 	 *
@@ -859,16 +852,17 @@ HTML,
 	 * the middle of it too.
 	 */
 	private static function sample_milestones() {
+		$m = function ( $kind, $label, $id, $ago ) {
+			$on = self::ago( $ago );
+			return array( 'kind' => $kind, 'label' => $label, 'done' => true, 'id' => $id, 'on' => $on, 'ts' => BFTD_Time::stamp( $on ) );
+		};
+		// All three done: a poor start, a better middle, a strong finish (Karl, 1.224.3).
 		return array(
-			'initial' => array( 'kind' => 'initial', 'label' => 'Initial', 'done' => true,
-				'id' => 995001, 'on' => '2026-07-05', 'ts' => BFTD_Time::stamp( '2026-07-05' ) ),
-			'middle'  => array( 'kind' => 'middle',  'label' => 'Middle',  'done' => false,
-				'id' => 0, 'on' => '', 'ts' => 0 ),
-			'final'   => array( 'kind' => 'final',   'label' => 'Final',   'done' => false,
-				'id' => 0, 'on' => '', 'ts' => 0 ),
+			'initial' => $m( 'initial', 'Initial', 995001, self::START_AGO ),
+			'middle'  => $m( 'middle',  'Middle',  995002, self::MIDDLE_AGO ),
+			'final'   => $m( 'final',   'Final',   self::DX_ID, self::FINAL_AGO ),
 		);
 	}
-
 	/**
 	 * Reading grade level, from where Rowan started to the grade he is in.
 	 *
@@ -878,23 +872,20 @@ HTML,
 	 * two.
 	 */
 	private static function sample_journey() {
+		$p = function ( $id, $kind, $when, $ago, $rank, $level ) {
+			$on = self::ago( $ago );
+			return array( 'report' => $id, 'kind' => $kind, 'when' => $when, 'on' => $on, 'ts' => BFTD_Time::stamp( $on ), 'rank' => $rank, 'level' => $level );
+		};
 		return array(
 			'points' => array(
-				array( 'report' => 995001, 'kind' => 'initial', 'when' => 'Initial',
-					'on' => '2026-07-05', 'ts' => BFTD_Time::stamp( '2026-07-05' ),
-					'rank' => 3, 'level' => 'Grade 1' ),
-				array( 'report' => 995002, 'kind' => 'interim', 'when' => 'Interim',
-					'on' => '2026-08-04', 'ts' => BFTD_Time::stamp( '2026-08-04' ),
-					'rank' => 3, 'level' => 'Grade 1' ),
-				array( 'report' => self::DX_ID, 'kind' => 'interim', 'when' => 'Interim',
-					'on' => '2026-09-01', 'ts' => BFTD_Time::stamp( '2026-09-01' ),
-					'rank' => 4, 'level' => 'Grade 2' ),
+				$p( 995001, 'initial', 'Initial', self::START_AGO, 1, 'Preprimer' ),
+				$p( 995002, 'middle',  'Middle',  self::MIDDLE_AGO, 3, 'Grade 1' ),
+				$p( self::DX_ID, 'final', 'Final', self::FINAL_AGO, 5, 'Grade 3' ),
 			),
 			// Rowan is in Grade 3, so Grade 3 is what he is aiming at.
 			'target' => array( 'rank' => 5, 'level' => 'Grade 3' ),
 		);
 	}
-
 	/* ------------------------------------------------------------------ */
 	/* Rowan Ellery, progress report                                          */
 	/* ------------------------------------------------------------------ */

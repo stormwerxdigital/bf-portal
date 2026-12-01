@@ -303,6 +303,12 @@ class BFTD_Charts {
 				$w        = function ( $t ) { return 7.2 * strlen( (string) $t ); };
 				$last_end = $x( $n - 1 ) + ( 0 === $n - 1 ? $w( $last['when'] ) : $w( $last['when'] ) / 2 );
 				$crowded  = $last_end + 8 > $xt - $w( $goal_text );
+				// On a phone the axis is set at 28px, not 12, so the same two
+				// words can touch there when they do not here. The last tick then
+				// gives way on a phone only (1.224.3).
+				$wp        = function ( $t ) { return 16.8 * strlen( (string) $t ); };
+				$last_endp = $x( $n - 1 ) + ( 0 === $n - 1 ? $wp( $last['when'] ) : $wp( $last['when'] ) / 2 );
+				$crowdedp  = ! $crowded && $last_endp + 8 > $xt - $wp( $goal_text );
 				?>
 				<g fill="var(--chart-ink)">
 					<?php foreach ( $points as $i => $p ) : ?>
@@ -316,7 +322,7 @@ class BFTD_Charts {
 						// or the axis turns into a traffic light.
 						?>
 						<text x="<?php echo $x( $i ); ?>" y="<?php echo self::JB + 22; ?>"
-							<?php echo ( 0 === $i ) ? 'class="jt-start"' : ''; ?>
+							<?php echo ( 0 === $i ) ? 'class="jt-start"' : ( $crowdedp && $i === $n - 1 ? 'class="jt-phone-off"' : '' ); ?>
 							text-anchor="<?php echo 0 === $i ? 'start' : 'middle'; ?>"><?php
 							echo esc_html( $p['when'] );
 						?></text>

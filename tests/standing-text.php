@@ -241,7 +241,7 @@ check(false === strpos($sample, 'How does Evidence-Based Literacy Instruction su
 if (!defined("BFTD_URL")) define("BFTD_URL","");
 require_once BFTD_PATH . 'includes/class-bftd-sample.php';
 $dx1_sample = BFTD_Sample::get('diagnostic')['fields']['dxsec-1'];
-check(false === strpos($dx1_sample['body_after'], '<h3>'),
+check(false === strpos((string) ($dx1_sample['body_after'] ?? ''), '<h3>'),
   'nor of a heading the report now draws itself');
 check(!isset($dx1_sample['method']),
   'and the standing answer is not copied into the sample at all');
@@ -273,8 +273,8 @@ foreach (array(
 }
 
 /* What the tutor wrote is still the tutor's, not overwritten by the wording. */
-$notes = BFTD_Fields::get(0, 'dxsec-1', 'body_after', BFTD_Schema::section('dxsec-1')['fields']['body_after']);
-check(false !== strpos($notes, 'Rowan'), 'while the notes in the sample are still about the child');
+$notes = BFTD_Fields::get(0, 'dxsec-6', 'body_after', BFTD_Schema::section('dxsec-6')['fields']['body_after']);
+check(false !== strpos($notes, 'Demo used the sentence-starter'), 'while the notes in the sample are still about the child');
 BFTD_Fields::clear_fixture();
 
 echo $fail ? "\nFAIL\n" : "\nPASS\n";

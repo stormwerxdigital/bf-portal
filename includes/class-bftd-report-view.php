@@ -1128,6 +1128,8 @@ class BFTD_Report_View {
 			if ( 'statements' === $type ) {
 				$sid = class_exists( 'BFTD_CPT' ) ? (int) BFTD_CPT::student_id( $report ) : 0;
 				$nm  = $sid ? trim( (string) get_the_title( $sid ) ) : '';
+				// A sample has no student record (1.224.3).
+				if ( '' === $nm && ! empty( self::$extra['student'] ) ) $nm = trim( (string) self::$extra['student'] );
 				$field['who'] = '' !== $nm ? self::first_name( $nm ) : '';
 			}
 			BFTD_Dashboard::report_field( $key, $field, $value );
@@ -1304,6 +1306,8 @@ class BFTD_Report_View {
 	}
 
 	private static function tutor_name( $report, $student_id, $v ) {
+		// A sample names its own assessor (1.224.3).
+		if ( ! $report && ! empty( self::$extra['assessed_by'] ) ) return (string) self::$extra['assessed_by'];
 		if ( ! empty( $v['assessed_by'] ) ) {
 			$u = get_userdata( (int) $v['assessed_by'] );
 			if ( $u ) return $u->display_name;

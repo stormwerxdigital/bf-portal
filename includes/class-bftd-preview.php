@@ -69,7 +69,7 @@ class BFTD_Preview {
 			. '<strong>' . esc_html( $sample['student'] . ', ' . $kind ) . '</strong> '
 			. '<span class="bftd-pill bftd-pill-purple">Demo student</span> '
 			. '<a href="' . esc_url( self::sample_url( $which ) ) . '" target="_blank" rel="noopener">View report</a>'
-			. '<span class="description bftd-sample-note">Made up for training, demonstrations and ads. Not a real student, and nothing in it can be edited.</span>'
+			. '<span class="description bftd-sample-note">' . esc_html( $sample['row_note'] ?? 'Made up for training, demonstrations and ads. Not a real student, and nothing in it can be edited.' ) . '</span>'
 			. '</td></tr>';
 
 		// The cell spans exactly the columns the table is showing. List
