@@ -851,6 +851,9 @@ input[type=search]:focus,input[type=date]:focus,input[type=time]:focus,select:fo
 .bftd-ticks > li{display:flex;gap:9px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--bftd-line);margin:0}
 .bftd-ticks > li:first-child{border-top:0}
 .bftd-ticks > li input{margin-top:3px;flex:none}
+.bftd-ticks-noted > li{align-items:center}
+.bftd-ticks-noted > li label{flex:1 1 auto}
+.bftd-ticks > li input.bftd-tick-note{margin:0 0 0 auto;flex:0 1 50%;min-width:160px}
 .bftd-ticks label ul{list-style:disc;margin:4px 0 0 20px}
 .bftd-ticks label li{margin:2px 0}
 .bftd-cl-head, .bftd-cl-row{

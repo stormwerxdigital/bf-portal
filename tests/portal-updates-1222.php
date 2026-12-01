@@ -50,7 +50,7 @@ $h = BFTD_Schema::section('dxsec-2');
 check(false !== strpos(BFTD_Schema::segmenting_intro(), 'which means breaking a spoken word into its individual sounds, or phonemes') && 4 === substr_count(BFTD_Schema::segmenting_intro(), '<p>'), 'the new introduction');
 check(false !== strpos(BFTD_Schema::segmenting_method(), 'Difficulty with sound awareness is common') && false !== strpos(BFTD_Schema::segmenting_method(), 'Short-term memory holds only a few seconds'), 'and How our method helps');
 $e = $h['fields']['errors_seen'] ?? null;
-check($e && 'multi' === $e['type'] && 'Notes' === $e['heading'] && array('adds' => 'Adds a sound', 'omits' => 'Omits a sound', 'blends' => 'Blends two sounds into one', 'letter_sound' => 'Evidence of letter-sound confusion') === $e['options'], 'Notes are ticked from four choices');
+check($e && 'multi' === $e['type'] && 'Notes' === $e['heading'] && array('adds' => 'Adds a sound', 'omits' => 'Omits a sound', 'blends' => 'Blends two sounds into one', 'letter_sound' => 'Evidence of letter-sound confusion') === array_intersect_key($e['options'], array_flip(array('adds', 'omits', 'blends', 'letter_sound'))), 'Notes are ticked from the four choices (and more since 1.224.0)');
 check(!empty($h['fields']['body_after']['legacy']) && 'Notes' === $h['fields']['body_after']['heading'], 'the typed notes box is gone, kept only where a report already has some');
 $k = array_keys($h['fields']);
 check(array_search('errors_seen', $k) < array_search('body_after', $k), 'ticked notes first, then any typed before');
@@ -58,9 +58,9 @@ check(array('omits', 'letter_sound') === BFTD_Fields::sanitize_value(array('on' 
 check(array() === BFTD_Fields::sanitize_value(array('on' => '1'), $e), 'ticking none saves none');
 $GLOBALS['META'][5] = array(BFTD_Schema::meta_key('dxsec-2', 'errors_seen') => array('blends'));
 ob_start(); BFTD_Fields::render_field(5, 'dxsec-2', 'errors_seen', $e); $he = ob_get_clean();
-check(4 === substr_count($he, 'type="checkbox"') && 1 === preg_match('/value="blends" checked/', $he) && false !== strpos($he, 'name="bftd[dxsec-2][errors_seen][on]"'), 'the editor shows four tick boxes, and posts even with none ticked');
+check(count($e['options']) === substr_count($he, 'type="checkbox"') && 1 === preg_match('/value="blends" checked/', $he) && false !== strpos($he, 'name="bftd[dxsec-2][errors_seen][on]"'), 'the editor shows a tick box for each, and posts even with none ticked');
 $db = $src('class-bftd-dashboard.php');
-check(false !== strpos($db, "if ( 'multi' === \$type ) {") && false !== strpos($db, "\$items[] = '<li>' . esc_html( \$field['options'][ \$k ] ) . '</li>';"), 'the family\'s report lists what was ticked');
+check(false !== strpos($db, "if ( 'multi' === \$type ) {") && false !== strpos($db, "\$items[] = '<li>' . esc_html( \$field['options'][ \$k ] )"), 'the family\'s report lists what was ticked');
 $rv = $src('class-bftd-report-view.php');
 check(false !== strpos($rv, "if ( ! empty( \$field['heading'] ) && \$field['heading'] !== \$said ) {"), 'under one Notes heading, even with typed notes too');
 

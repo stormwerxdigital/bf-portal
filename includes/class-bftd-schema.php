@@ -176,6 +176,10 @@ class BFTD_Schema {
 	 * The instructional plan's master list, as Laurel wrote it (1.165).
 	 * Edited under Settings, Report wording.
 	 */
+	public static function plan_intro() {
+		return '<p>The diagnostic showed where your child is strong and where they need support. This plan turns those results into next steps and sets out the skills we&#8217;ll focus on. Each activity builds several skills at once. Reading and spelling are taught through sounds, not letter names. Patterns and strategies, not rules. Steady forward movement with spiral review, not having to master each step before moving on. Together, these speed up reading and spelling progress. Along the way, you&#8217;ll get regular updates.</p>';
+	}
+
 	public static function plan_master() {
 		return '<ul>'
 			. '<li>Provide consistent EBLI-based instruction: 2 sessions per week.</li>'
@@ -843,24 +847,45 @@ class BFTD_Schema {
 			. '<p><strong>Our goal is always to build confidence, not pressure.</strong></p>';
 	}
 
-	/** How the student came across, the same list in every step's notes. */
+	/**
+	 * How the student came across, the same list in every step's notes.
+	 * [Name] is the student's first name, and the sentences after it say
+	 * no "they" (Karl, 1.224.0).
+	 */
 	public static function behaviour_group() {
 		return array( 'title' => 'Behaviour', 'items' => array(
-			'eager'     => 'The student was <strong>eager</strong>. They were keen to start and willing to try.',
-			'polite'    => 'The student was <strong>polite and cooperative</strong>. They followed directions and worked well with the tutor.',
-			'hesitant'  => 'The student was <strong>hesitant</strong>. They held back because of nervousness, doubt, or low confidence. This is common when a student is shy, new to the tutor, or feeling the pressure of testing.',
-			'reluctant' => 'The student was <strong>reluctant</strong>. &#8220;I don&#8217;t want to.&#8221; The student resisted or showed little interest, even when able to do the task.',
-			'refused'   => 'The student <strong>openly refused</strong> or pushed back against directions.',
+			'eager'     => '[Name] was <strong>eager</strong>. Keen to start and willing to try.',
+			'polite'    => '[Name] was <strong>polite and cooperative</strong>. Followed directions and worked well with the tutor.',
+			'hesitant'  => '[Name] was <strong>hesitant</strong>. Held back because of nervousness, doubt, or low confidence. This is common when a student is shy, new to the tutor, or feeling the pressure of testing.',
+			'reluctant' => '[Name] was <strong>reluctant</strong>. &#8220;I don&#8217;t want to.&#8221; Resisted or showed little interest, even when able to do the task. This is common when reading or writing has felt hard for a while.',
+			'refused'   => '[Name] <strong>openly refused</strong> or pushed back against directions. This can happen when a task feels hard or unfamiliar, or when a student is tired or having an off day.',
 		) );
+	}
+
+	/** Hearing sounds in words: what the tutor saw (Karl, 1.222.0 and 1.224.0). */
+	public static function sound_notes() {
+		return array(
+			'strong'       => 'Strong sound awareness',
+			'struggles'    => 'Struggles with sound awareness',
+			'unfamiliar'   => 'Unfamiliar with segmenting',
+			'confident'    => 'Confident with segmenting after 4 practice words',
+			'hesitant'     => 'Hesitant with segmenting after 4 practice words',
+			'adds'         => 'Adds a sound',
+			'omits'        => 'Omits a sound',
+			'blends'       => 'Blends two sounds into one',
+			'letter_sound' => 'Evidence of letter-sound confusion',
+			'other'        => 'Other',
+		);
 	}
 
 	/** Reading speed against the enrolled grade, one of four. */
 	public static function speed_group() {
 		return array( 'title' => 'Reading speed', 'one' => true, 'items' => array(
-			'above' => 'The student&#8217;s reading speed is above their enrolled grade-level benchmark.',
-			'at'    => 'The student&#8217;s reading speed is at their enrolled grade-level benchmark.',
-			'one'   => 'The student&#8217;s reading speed is about one grade below their enrolled grade-level benchmark.',
-			'two'   => 'The student&#8217;s reading speed is two or more grades below their enrolled grade-level benchmark.',
+			'above' => '[Name]&#8217;s reading speed is above the enrolled grade-level benchmark.',
+			'at'    => '[Name]&#8217;s reading speed is at the enrolled grade-level benchmark.',
+			// Karl, 1.224.0.
+			'one'   => '<strong>Below:</strong> [Name] is reading one grade below the enrolled grade level.',
+			'two'   => '<strong>Well below:</strong> [Name] is reading two or more grades below the enrolled grade level.',
 		) );
 	}
 
@@ -1454,7 +1479,9 @@ class BFTD_Schema {
 					'end_punct'  => 'Writing piece has <strong>punctuation at the end</strong> of every sentence',
 					'other_punct'=> '<strong>Other punctuation</strong> is appropriate for sentences',
 					'spaces'     => 'There is a <strong>space between each word</strong>',
-					'complete'   => 'Complete sentences (no run-on sentences or fragments)',
+					// Karl, 1.224.0: renamed, and grammar after it.
+					'complete'   => 'No run-on sentences or fragments',
+					'grammar'    => 'Grammar (subject-verb agreement, sentence structure)',
 					'order'      => 'Overall flow: The writing sample is a paragraph of at least 4 sentences. The sentences follow a logical order with a clear beginning, middle and end.',
 					'each_sound' => 'All words contain a <strong>spelling for each sound</strong>',
 					'misspelled' => 'Writing piece has no <strong>spelling errors</strong>',
@@ -1467,18 +1494,17 @@ class BFTD_Schema {
 				),
 			),
 
-			'images' => array( 'type' => 'gallery', 'label' => 'Work samples' ),
 
 			// What the tutor saw, ticked (Karl, 1.223.0), then in their own words.
 			'notes_picks' => self::statements_field( array(
 				'behaviour' => self::behaviour_group(),
 				'idea'      => array( 'title' => 'Coming up with an idea', 'one' => true, 'items' => array(
-					'own'      => 'The student came up with their own idea, without help.',
-					'prompted' => 'The student came up with an idea after some prompting.',
-					'unable'   => 'The student was not able to come up with an idea, even with support.',
+					'own'      => '[Name] came up with an idea independently, without help.',
+					'prompted' => '[Name] came up with an idea after some prompting.',
+					'unable'   => '[Name] was not able to come up with an idea, even with support.',
 				) ),
 				'support'   => array( 'title' => 'Support', 'items' => array(
-					'starter'  => 'The student responded to suggested topics and wrote from a dictated sentence-starter.',
+					'starter'  => '[Name] responded to suggested topics and wrote from a dictated sentence-starter.',
 					'no_help'  => 'Offering sentence starters didn&#8217;t make it any easier.',
 				) ),
 			) ),
@@ -1489,6 +1515,9 @@ class BFTD_Schema {
 				'heading' => 'Notes',
 				'help'    => 'What you saw, in your own words. Shown under the lists.',
 			),
+
+			// Under the notes, which sit under the table (Karl, 1.224.0).
+			'images' => array( 'type' => 'gallery', 'label' => 'Work samples' ),
 
 			'method' => array(
 				'type'      => 'rich',
@@ -1601,7 +1630,6 @@ class BFTD_Schema {
 				'placeholders' => array( 'reversals' => 'Specify reversal(s)' ),
 			),
 
-			'images' => array( 'type' => 'gallery', 'label' => 'Work samples' ),
 
 			// What the tutor saw, ticked (Karl, 1.223.0), then in their own words.
 			'notes_picks' => self::statements_field( array( 'behaviour' => self::behaviour_group() ) ),
@@ -1612,6 +1640,9 @@ class BFTD_Schema {
 				'heading' => 'Notes',
 				'help'    => 'What you saw, in your own words. Shown under the results.',
 			),
+
+			// Under the notes, which sit under the table (Karl, 1.224.0).
+			'images' => array( 'type' => 'gallery', 'label' => 'Work samples' ),
 
 			'method' => array(
 				'type'      => 'rich',
@@ -1748,20 +1779,13 @@ class BFTD_Schema {
 				),
 			),
 
-			// What the tutor saw. This one is theirs, and it is the only
-			// writing in this section that is about this child.
-			// The page of letters the score was counted from. It belongs with
-			// the result it is evidence for, and ahead of the notes a tutor
-			// writes about it, because they are describing what is above.
-			'images'     => array( 'type' => 'gallery', 'label' => 'Work samples' ),
-
 			// What the tutor saw, ticked (Karl, 1.223.0), then in their own words.
 			'notes_picks' => self::statements_field( array(
 				'benchmark' => array( 'title' => 'Benchmark', 'one' => true, 'items' => array(
-					'well_below' => 'The student performed <strong>well below</strong> the benchmark of 40 correctly formed lower-case letters in one minute.',
-					'below'      => 'The student performed <strong>below</strong> the benchmark of 40 correctly formed lower-case letters in one minute.',
-					'achieved'   => 'The student <strong>achieved</strong> the benchmark of 40 correctly formed lower-case letters in one minute.',
-					'surpassed'  => 'The student <strong>surpassed</strong> the benchmark of 40 correctly formed lower-case letters in one minute.',
+					// "Well below" was taken out (Karl, 1.224.0).
+					'below'      => '[Name] performed <strong>below</strong> the benchmark of 40 correctly formed lower-case letters in one minute.',
+					'achieved'   => '[Name] <strong>achieved</strong> the benchmark of 40 correctly formed lower-case letters in one minute.',
+					'surpassed'  => '[Name] <strong>surpassed</strong> the benchmark of 40 correctly formed lower-case letters in one minute.',
 				) ),
 				'behaviour' => self::behaviour_group(),
 			) ),
@@ -1772,6 +1796,9 @@ class BFTD_Schema {
 				'heading' => 'Notes',
 				'help'    => 'What you saw, in your own words. Shown under the results.',
 			),
+
+			// Under the notes, which sit under the table (Karl, 1.224.0).
+			'images'     => array( 'type' => 'gallery', 'label' => 'Work samples' ),
 
 			// Standing wording again: how the method addresses what the task
 			// measures. The same answer on every report, so it is held at the
@@ -1851,14 +1878,14 @@ class BFTD_Schema {
 				'type'    => 'multi',
 				'label'   => 'Notes',
 				'heading' => 'Notes',
-				'options' => array(
-					'adds'         => 'Adds a sound',
-					'omits'        => 'Omits a sound',
-					'blends'       => 'Blends two sounds into one',
-					'letter_sound' => 'Evidence of letter-sound confusion',
-				),
-				'help'    => 'Tick everything you saw. Shown under the results.',
+				// Five at the top and Other at the end, each with a comment
+				// beside it (Karl, 1.224.0). The comments are kept in errors_notes.
+				'notes'   => 'errors_notes',
+				'options' => self::sound_notes(),
+				'help'    => 'Tick everything you saw, and add a comment beside any of them. Shown under the results.',
 			),
+			// The comment beside each, drawn by the list above.
+			'errors_notes' => array( 'type' => 'multi_notes', 'label' => 'Comments', 'of' => 'errors_seen', 'drawn_by' => 'errors_seen', 'options' => self::sound_notes() ),
 			// How the student came across, ticked (Karl, 1.223.0).
 			'notes_picks' => self::statements_field( array( 'behaviour' => self::behaviour_group() ) ),
 			// Typed before the list: kept, and shown only where a report has some.
@@ -1972,10 +1999,10 @@ class BFTD_Schema {
 			// What the tutor saw, ticked (Karl, 1.223.0), then in their own words.
 			'notes_picks' => self::statements_field( array(
 				'level' => array( 'title' => 'Reading grade level', 'one' => true, 'items' => array(
-					'at'    => 'The student reads words independently at grade level.',
-					'above' => 'The student reads words independently above grade level.',
-					'one'   => 'The student reads words independently about one grade below their current grade.',
-					'two'   => 'The student reads words independently two or more grades below their current grade.',
+					'at'    => '[Name] reads words independently at grade level.',
+					'above' => '[Name] reads words independently above grade level.',
+					'one'   => '[Name] reads words independently about one grade below the current grade.',
+					'two'   => '[Name] reads words independently two or more grades below the current grade.',
 				) ),
 				'behaviour' => self::behaviour_group(),
 			) ),
@@ -2165,11 +2192,11 @@ class BFTD_Schema {
 			'notes_passage' => self::statements_field( array(
 				'behaviour' => self::behaviour_group(),
 				'sounded'   => array( 'title' => 'How it sounded', 'items' => array(
-					'smooth'    => 'The student read smoothly and evenly, with expression, and paused naturally at punctuation.',
-					'pauses'    => 'The student did not always pause at punctuation, such as periods and commas.',
-					'flat'      => 'The student read word by word, in a flat voice, without natural expression.',
-					'skipped'   => 'The student skipped words they couldn&#8217;t read quickly, as instructed.',
-					'corrected' => 'The student stopped several times to correct themselves, even though they were asked to skip words they couldn&#8217;t read quickly. This shows they&#8217;re checking their own reading, but it slowed their pace.',
+					'smooth'    => '[Name] read smoothly and evenly, with expression, and paused naturally at punctuation.',
+					'pauses'    => '[Name] did not always pause at punctuation, such as periods and commas.',
+					'flat'      => '[Name] read word by word, in a flat voice, without natural expression.',
+					'skipped'   => '[Name] skipped words that couldn&#8217;t be read quickly, as instructed.',
+					'corrected' => '[Name] stopped several times to self-correct, despite being asked to skip words that couldn&#8217;t be read quickly. This shows self-checking while reading, but it slowed the pace.',
 				) ),
 				'speed'     => self::speed_group(),
 			), array( 'form' => 'passage', 'label' => 'Notes, timed passage reading' ) ),
@@ -2297,7 +2324,16 @@ class BFTD_Schema {
 			// The ticked lines, then any of the tutor's own, drawn as one list
 			// above the free text (Laurel, 1.165).
 			'plan_list' => array( 'lines', 'other' ),
+			// Drawn ahead of the list (Karl, 1.224.0).
+			'lead_fields' => array( 'intro' ),
 			'fields'  => array(
+				'intro' => array(
+					'type'      => 'rich',
+					'edit_rank' => 3,
+					'label'     => 'Before the plan',
+					'help'      => 'The same on every diagnostic, above the plan\'s list. Changed for every report under Settings, Report wording.',
+					'shipped'   => self::plan_intro(),
+				),
 				'lines'     => array(
 					'type'           => 'ticklist',
 					'label'          => 'Plan',

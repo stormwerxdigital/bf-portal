@@ -791,8 +791,8 @@ class BFTD_Dashboard {
 	 */
 	public static function statements_html( $field, $value ) {
 		$on  = is_array( $value ) ? array_map( 'strval', $value ) : array();
-		$who = ! empty( $field['who'] ) ? esc_html( $field['who'] ) : 'the student';
-		$put = function ( $html ) use ( $who ) { return wp_kses_post( str_replace( '[Name]', $who, (string) $html ) ); };
+		$who = ! empty( $field['who'] ) ? (string) $field['who'] : '';
+		$put = function ( $html ) use ( $who ) { return wp_kses_post( BFTD_Fields::with_name( $html, $who ) ); };
 		$out = '';
 		foreach ( (array) $field['groups'] as $gid => $g ) {
 			$li = '';
@@ -839,7 +839,14 @@ class BFTD_Dashboard {
 
 		if ( 'multi' === $type ) {
 			$items = array();
-			foreach ( (array) $value as $k ) if ( isset( $field['options'][ $k ] ) ) $items[] = '<li>' . esc_html( $field['options'][ $k ] ) . '</li>';
+			// With the tutor's comment after it (1.224.0); Other is only its comment.
+			$said = isset( $field['said'] ) && is_array( $field['said'] ) ? $field['said'] : array();
+			foreach ( (array) $value as $k ) {
+				if ( ! is_scalar( $k ) || ! isset( $field['options'][ $k ] ) ) continue;
+				$c = trim( (string) ( $said[ $k ] ?? '' ) );
+				if ( 'other' === $k && '' === $c ) continue;
+				$items[] = '<li>' . esc_html( $field['options'][ $k ] ) . ( '' !== $c ? ': <em class="ms-note">' . esc_html( $c ) . '</em>' : '' ) . '</li>';
+			}
 			if ( $items ) echo '<ul>' . implode( '', $items ) . '</ul>';
 			return;
 		}

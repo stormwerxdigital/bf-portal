@@ -45,9 +45,9 @@ $one = function ($sid, $key, $gid) use ($f) { return !empty($f($sid, $key)['grou
 check($one('dxsec-1', 'notes_picks', 'benchmark') && $one('dxsec-3', 'notes_picks', 'level') && $one('dxsec-4', 'notes_passage', 'speed') && $one('dxsec-6', 'notes_picks', 'idea'), 'the choose-one groups are choose one');
 check(!$one('dxsec-4', 'notes_passage', 'behaviour') && !$one('dxsec-4', 'notes_passage', 'sounded') && !$one('dxsec-6', 'notes_picks', 'support'), 'the rest are check all that apply');
 $b = BFTD_Schema::behaviour_group()['items'];
-check('The student was <strong>eager</strong>. They were keen to start and willing to try.' === $b['eager'], 'eager, with the stray "polite and cooperative" taken off the end');
+check('[Name] was <strong>eager</strong>. Keen to start and willing to try.' === $b['eager'], 'eager, with the stray "polite and cooperative" taken off the end (and the first name, 1.224.0)');
 check(false !== strpos($b['polite'], '<strong>polite and cooperative</strong>') && false !== strpos($b['refused'], '<strong>openly refused</strong>'), 'Karl\'s bold kept');
-check(false !== strpos($f('dxsec-1', 'notes_picks')['groups']['benchmark']['items']['surpassed'], 'The student <strong>surpassed</strong> the benchmark'), 'the alphabet benchmark sentences too');
+check(false !== strpos($f('dxsec-1', 'notes_picks')['groups']['benchmark']['items']['surpassed'], '[Name] <strong>surpassed</strong> the benchmark'), 'the alphabet benchmark sentences too');
 
 echo "\nSaving:\n";
 $fd = $f('dxsec-6', 'notes_picks');
@@ -67,7 +67,7 @@ check(false !== strpos($ed, 'name="bftd[dxsec-6][notes_picks][on]"'), 'and the l
 
 echo "\nThe family's report:\n";
 $html = BFTD_Dashboard::statements_html($fd, array('behaviour:polite', 'idea:own'));
-check(false !== strpos($html, '<li>The student was <strong>polite and cooperative</strong>.') && false !== strpos($html, '<li>The student came up with their own idea, without help.</li>'), 'what was ticked');
+check(false !== strpos($html, '<li>The student was <strong>polite and cooperative</strong>.') && false !== strpos($html, '<li>The student came up with an idea independently, without help.</li>'), 'what was ticked');
 check(false === strpos($html, 'eager') && false === strpos($html, 'Behaviour') && false === strpos($html, 'sentence starters'), 'and nothing else: no unticked sentence, no group title');
 check('' === BFTD_Dashboard::statements_html($fd, array()), 'nothing at all when nothing is ticked');
 $plan = $f('sec-instructional-plan', 'gaps');

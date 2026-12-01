@@ -58,6 +58,6 @@ $only = BFTD_Report_View::pair_table($sec, array('strengths_picks' => array(), '
 check(false === strpos($only, '<th>Strengths</th>') && false !== strpos($only, '<li>Rate</li>'), 'an empty column is left out, and an older report still shows what it typed');
 check('' === BFTD_Report_View::pair_table($sec, array(), $sec['pair_table']), 'and nothing at all is no table');
 $rv = file_get_contents(BFTD_PATH . 'includes/class-bftd-report-view.php');
-check(false !== strpos($rv, 'if ( in_array( $key, $paired, true ) ) continue;') && false !== strpos($rv, "\$paired[] = \$section['fields'][ \$pk ]['legacy_of'];"), 'and neither the lists nor the older rows are drawn again under it');
+check(false !== strpos($rv, 'if ( in_array( $key, $paired, true ) || in_array( $key, $lead, true ) ) continue;') && false !== strpos($rv, "\$paired[] = \$section['fields'][ \$pk ]['legacy_of'];"), 'and neither the lists nor the older rows are drawn again under it');
 echo $fail ? "\nFAIL\n" : "\nPASS\n";
 exit($fail ? 1 : 0);

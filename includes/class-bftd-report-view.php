@@ -1051,6 +1051,13 @@ class BFTD_Report_View {
 		// (A "Headline finding" sentence used to lead the overview here; Karl
 		// removed it. A value stored before then is never drawn.)
 
+		// Standing wording drawn ahead of everything, such as the opening of
+		// the instructional plan above its list (Karl, 1.224.0).
+		$lead = ! empty( $section['lead_fields'] ) ? (array) $section['lead_fields'] : array();
+		foreach ( $lead as $lk ) {
+			if ( isset( $section['fields'][ $lk ] ) && BFTD_Fields::has_value( $values[ $lk ] ?? '' ) ) BFTD_Dashboard::report_field( $lk, $section['fields'][ $lk ], $values[ $lk ] );
+		}
+
 		// Two lists drawn side by side as one table (Strengths | Weaknesses).
 		$paired = ! empty( $section['pair_table'] ) ? (array) $section['pair_table'] : array();
 		if ( $paired ) echo self::pair_table( $section, $values, $paired );
@@ -1065,8 +1072,11 @@ class BFTD_Report_View {
 
 		$said = '';
 		foreach ( $section['fields'] as $key => $field ) {
-			if ( in_array( $key, $paired, true ) ) continue;
+			if ( in_array( $key, $paired, true ) || in_array( $key, $lead, true ) ) continue;
+			// Drawn with the list it belongs to (1.224.0).
+			if ( ! empty( $field['drawn_by'] ) ) continue;
 			$type = isset( $field['type'] ) ? $field['type'] : 'text';
+			if ( 'multi' === $type && ! empty( $field['notes'] ) ) $field['said'] = $values[ $field['notes'] ] ?? array();
 
 			// One of two alternative assessments: only the one done is drawn.
 			if ( ! BFTD_Schema::shows_for_form( $id, $field, $values ) ) continue;

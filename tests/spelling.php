@@ -152,10 +152,8 @@ check(1 === preg_match("/if \\( empty\\( \\\$row\\['value'\\] \\) \\) continue;/
   'leaving out any challenge that was not answered');
 
 /* ---- the order of the section ---- */
-check(array_search('images', $k, true) < array_search('body_after', $k, true),
-  'work samples come before the notes');
-check(array_search('challenges', $k, true) < array_search('images', $k, true),
-  'which come after the findings');
+check(array_search('challenges', $k, true) + 1 === array_search('notes_picks', $k, true) && array_search('body_after', $k, true) + 1 === array_search('images', $k, true),
+  'the notes sit right under the challenges, with the work samples after them (Karl, 1.224.0)');
 check('Notes' === $f['body_after']['heading'], 'the notes are headed Notes');
 check('Notes' === $f['body_after']['label'], 'and called that on the tutor\'s screen too');
 check(array_search('method', $k, true) === count($k) - 1,

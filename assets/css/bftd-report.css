@@ -1216,7 +1216,9 @@
 .bf-report .conv-v.conv-mark.no svg{stroke:#C62828}
 .bf-report .conv-t{font-size:15px; line-height:1.55; color:var(--ink)}
 .bf-report .conv-t b{font-weight:700}
-.bf-report .conv-n{font-size:13.5px; line-height:1.6; color:var(--muted); margin-top:5px; font-style:italic}
+/* The size of the row's own words (Karl, 1.224.0) */
+.bf-report .conv-n{font-size:15px; line-height:1.55; color:var(--muted); margin-top:5px; font-style:italic}
+.bf-report .ms-note{font-style:italic}
 .bf-report .conv-group{padding:14px 16px 12px; background:var(--bf-purple-wash); border-bottom:1px solid var(--line-soft);
   font-family:var(--font-d); font-weight:700; font-size:15px; color:var(--ink)}
 @container (max-width:620px){

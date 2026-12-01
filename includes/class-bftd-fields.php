@@ -136,6 +136,27 @@ class BFTD_Fields {
 	 * What a statements field keeps: "group:item" keys the field offers, in
 	 * its order, and no more than one from a choose-one group.
 	 */
+	/**
+	 * [Name] as the student's first name (Karl, 1.224.0). Without one it is
+	 * "the student", with a capital where it starts a sentence.
+	 */
+	public static function with_name( $html, $who ) {
+		$html = (string) $html;
+		$who  = trim( (string) $who );
+		if ( '' !== $who ) return str_replace( '[Name]', esc_html( $who ), $html );
+		$html = preg_replace( '/(^|[.:!?](?:<\/[a-z]+>)?\s+)((?:<[a-z]+>)*)\[Name\]/i', '$1$2The student', $html );
+		return str_replace( '[Name]', 'the student', $html );
+	}
+
+	/** The first name of a report's student, or '' (1.224.0). */
+	public static function first_name_of( $post_id ) {
+		if ( ! class_exists( 'BFTD_CPT' ) || ! $post_id ) return '';
+		$sid = (int) BFTD_CPT::student_id( $post_id );
+		$nm  = $sid ? trim( (string) get_the_title( $sid ) ) : '';
+		$p   = '' !== $nm ? preg_split( '/\s+/', $nm ) : array();
+		return $p ? (string) $p[0] : '';
+	}
+
 	public static function clean_statements( $raw, $field ) {
 		$raw    = is_array( $raw ) ? $raw : array();
 		$picked = array_map( 'strval', (array) ( $raw['picked'] ?? array() ) );
@@ -599,6 +620,8 @@ class BFTD_Fields {
 	public static function render_field( $post_id, $section_id, $key, $field, $value = null ) {
 		// The far half of a pair is drawn by the near half, not on its own.
 		if ( ! empty( $field['in_pair'] ) ) return;
+		// The same for a list's comments, drawn beside its items (1.224.0).
+		if ( ! empty( $field['drawn_by'] ) ) return;
 
 		// A figure that exists only to be divided by. Drawing it would put a
 		// number on the screen that answers a question nobody asked.
@@ -758,11 +781,13 @@ class BFTD_Fields {
 					// A choose-one group is radios with Not chosen first; the rest
 					// are tick boxes. Always posts, so clearing them all is saved.
 					$on = is_array( $value ) ? array_map( 'strval', $value ) : array();
+					// The student's first name where the sentence has [Name] (1.224.0).
+					$who = self::first_name_of( $post_id );
 					echo '<input type="hidden" name="' . $name . '[on]" value="1"><div class="bftd-statements" id="' . esc_attr( $id ) . '">';
 					foreach ( (array) $field['groups'] as $gid => $g ) {
 						$one = ! empty( $g['one'] );
 						echo '<p class="bftd-st-group"><strong>' . esc_html( $g['title'] ) . '</strong> <span class="description">(' . ( $one ? 'choose one' : 'check all that apply' ) . ')</span></p>';
-						if ( ! empty( $g['lead'] ) ) echo '<p class="description">' . wp_kses_post( $g['lead'] ) . '</p>';
+						if ( ! empty( $g['lead'] ) ) echo '<p class="description">' . wp_kses_post( self::with_name( $g['lead'], $who ) ) . '</p>';
 						echo '<ul class="bftd-ticks">';
 						$any = false;
 						foreach ( array_keys( (array) $g['items'] ) as $ik ) if ( in_array( $gid . ':' . $ik, $on, true ) ) $any = true;
@@ -775,10 +800,10 @@ class BFTD_Fields {
 							$oid = $id . '_' . sanitize_key( $gid . '_' . $ik );
 							$nm  = $one ? $name . '[one][' . esc_attr( $gid ) . ']' : $name . '[picked][]';
 							echo '<li><input type="' . ( $one ? 'radio' : 'checkbox' ) . '" id="' . esc_attr( $oid ) . '" name="' . $nm . '" value="' . esc_attr( $v ) . '"' . checked( in_array( $v, $on, true ), true, false ) . '>'
-								. ' <label for="' . esc_attr( $oid ) . '">' . wp_kses_post( $text ) . '</label></li>';
+								. ' <label for="' . esc_attr( $oid ) . '">' . wp_kses_post( self::with_name( $text, $who ) ) . '</label></li>';
 						}
 						echo '</ul>';
-						if ( ! empty( $g['after'] ) ) echo '<p class="description">' . wp_kses_post( $g['after'] ) . '</p>';
+						if ( ! empty( $g['after'] ) ) echo '<p class="description">' . wp_kses_post( self::with_name( $g['after'], $who ) ) . '</p>';
 					}
 					echo '</div>';
 					break;
@@ -787,11 +812,21 @@ class BFTD_Fields {
 					// Tick as many as apply (1.222.0). Always posts, so ticking
 					// none is saved as none.
 					$on = is_array( $value ) ? array_map( 'strval', $value ) : array();
-					echo '<input type="hidden" name="' . $name . '[on]" value="1"><ul class="bftd-ticks" id="' . esc_attr( $id ) . '">';
+					// A comment beside each item, kept in a field of its own (1.224.0).
+					$said = array();
+					if ( ! empty( $field['notes'] ) ) {
+						$nf   = BFTD_Schema::section( $section_id )['fields'][ $field['notes'] ] ?? array();
+						$said = (array) self::get( $post_id, $section_id, $field['notes'], $nf );
+					}
+					echo '<input type="hidden" name="' . $name . '[on]" value="1"><ul class="bftd-ticks' . ( ! empty( $field['notes'] ) ? ' bftd-ticks-noted' : '' ) . '" id="' . esc_attr( $id ) . '">';
 					foreach ( (array) $field['options'] as $k => $label ) {
 						$oid = $id . '_' . sanitize_key( $k );
 						echo '<li><input type="checkbox" id="' . esc_attr( $oid ) . '" name="' . $name . '[picked][]" value="' . esc_attr( $k ) . '"' . checked( in_array( (string) $k, $on, true ), true, false ) . '>'
-							. ' <label for="' . esc_attr( $oid ) . '">' . esc_html( $label ) . '</label></li>';
+							. ' <label for="' . esc_attr( $oid ) . '">' . esc_html( $label ) . '</label>';
+						if ( ! empty( $field['notes'] ) ) {
+							echo '<input type="text" class="bftd-tick-note" name="' . self::name( $section_id, $field['notes'] ) . '[' . esc_attr( $k ) . ']" value="' . esc_attr( (string) ( $said[ $k ] ?? '' ) ) . '" placeholder="' . ( 'other' === $k ? 'Say what' : 'Optional comment' ) . '" aria-label="' . esc_attr( 'Comment on ' . $label ) . '">';
+						}
+						echo '</li>';
 					}
 					echo '</ul>';
 					break;
@@ -1834,6 +1869,14 @@ class BFTD_Fields {
 				return sanitize_textarea_field( $raw );
 			case 'statements':
 				return self::clean_statements( $raw, $field );
+			case 'multi_notes':
+				// A comment per item of the list it belongs to (1.224.0).
+				$notes = array();
+				foreach ( array_keys( (array) $field['options'] ) as $k ) {
+					$t = is_array( $raw ) && isset( $raw[ $k ] ) && is_scalar( $raw[ $k ] ) ? trim( sanitize_text_field( (string) $raw[ $k ] ) ) : '';
+					if ( '' !== $t ) $notes[ (string) $k ] = $t;
+				}
+				return $notes;
 			case 'multi':
 				// Only choices the field offers, in the order it offers them.
 				$picked = array_map( 'strval', (array) ( is_array( $raw ) ? ( $raw['picked'] ?? array() ) : array() ) );

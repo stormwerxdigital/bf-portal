@@ -203,8 +203,7 @@ check(1 === preg_match('/\$fallback = self::fallback\(.*?\);\s*if \( null !== \$
 $order = array_keys($dx1);
 $at = array_flip($order);
 check(isset($at['images'], $at['marking'], $at['body_after']), 'the section has all three');
-check($at['marking'] < $at['images'], 'the work samples follow the marking');
-check($at['images'] < $at['body_after'], 'and come before the notes');
+check($at['marking'] < $at['body_after'] && $at['body_after'] < $at['images'], 'the notes follow the marking, then the work samples (Karl, 1.224.0)');
 check($at['body_after'] < $at['method'], 'with the standing answer after the notes');
 check($at['score_table'] < $at['marking'], 'and the results table before either');
 
@@ -221,8 +220,10 @@ check(!empty(BFTD_Schema::sections()['dxsec-1']['own_order']), 'and this one doe
 foreach (array('dxsec-1','dxsec-2','dxsec-3','dxsec-4','dxsec-5','dxsec-6') as $sid) {
   $k = array_keys(BFTD_Schema::sections()[$sid]['fields']);
   check(in_array('images', $k, true) && in_array('body_after', $k, true)
-    && array_search('images', $k, true) < array_search('body_after', $k, true),
-    "$sid puts the work samples before the notes");
+    && (in_array($sid, array('dxsec-1', 'dxsec-5', 'dxsec-6'), true)
+      ? array_search('body_after', $k, true) + 1 === array_search('images', $k, true)
+      : array_search('images', $k, true) < array_search('body_after', $k, true)),
+    "$sid puts the work samples where Karl wants them (after the notes in 1, 5 and 6, 1.224.0)");
   // Timed reading is two assessments, so it closes with two answers, one per
   // assessment, and only the one for the assessment done is drawn.
   check('method' === end($k) || ('dxsec-4' === $sid && 'kinder_method' === end($k) && 'passage_method' === prev($k)),

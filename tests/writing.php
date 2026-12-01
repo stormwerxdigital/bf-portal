@@ -25,7 +25,7 @@ $f = $s['fields'];
 $k = array_keys($f);
 
 /* ---- one fixed list: Writing conventions and grammar (Karl, 1.222.0) ---- */
-foreach (array('conventions' => 11) as $key => $n) {
+foreach (array('conventions' => 12) as $key => $n) {
   check('checklist' === $f[$key]['type'], "$key is a fixed list");
   check($n === count($f[$key]['rows']), "with $n rows nobody retypes");
   foreach (array('' => 'Not assessed', 'yes' => 'Yes', 'no' => 'No', 'na' => 'N/A') as $ov => $ol) {
@@ -36,9 +36,10 @@ foreach (array('conventions' => 11) as $key => $n) {
 }
 check(!isset($f['grammar']) && 'Writing conventions and grammar' === $f['conventions']['label'],
   'grammar is part of the one list, called Writing conventions and grammar');
-check(array('indent', 'caps_start', 'caps_proper', 'end_punct', 'other_punct', 'spaces', 'complete', 'order', 'each_sound', 'misspelled', 'multisyll') === array_keys($f['conventions']['rows']),
+check(array('indent', 'caps_start', 'caps_proper', 'end_punct', 'other_punct', 'spaces', 'complete', 'grammar', 'order', 'each_sound', 'misspelled', 'multisyll') === array_keys($f['conventions']['rows']),
   'in Karl\'s order');
-check('Complete sentences (no run-on sentences or fragments)' === $f['conventions']['rows']['complete']
+check('No run-on sentences or fragments' === $f['conventions']['rows']['complete']
+  && 'Grammar (subject-verb agreement, sentence structure)' === $f['conventions']['rows']['grammar']
   && 0 === strpos($f['conventions']['rows']['order'], 'Overall flow: The writing sample is a paragraph of at least 4 sentences.')
   && 'Writing piece has no <strong>spelling errors</strong>' === $f['conventions']['rows']['misspelled']
   && '<strong>Other punctuation</strong> is appropriate for sentences' === $f['conventions']['rows']['other_punct'],
@@ -123,8 +124,8 @@ foreach (array('unit', 'status', 'meter_pct', 'baseline', 'card_note') as $gone)
 }
 
 /* ---- the order of the section ---- */
-check(array_search('images', $k, true) < array_search('body_after', $k, true),
-  'work samples come before the notes');
+check(array_search('conventions', $k, true) + 1 === array_search('notes_picks', $k, true) && array_search('body_after', $k, true) + 1 === array_search('images', $k, true),
+  'the notes sit right under the list, with the work samples after them (Karl, 1.224.0)');
 check(array_search('conventions', $k, true) < array_search('images', $k, true),
   'which come after the list');
 check('Notes' === $f['body_after']['heading'] && 'Notes' === $f['body_after']['label'],
