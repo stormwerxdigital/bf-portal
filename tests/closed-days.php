@@ -81,8 +81,10 @@ check(is_wp_error($r) && false !== strpos($r->get_error_message(), 'that date ha
 $r = $S::add_booking(10, array('repeat' => 'weekly', 'from' => '2026-11-22', 'time' => '10:00'));
 check(is_wp_error($r) && false !== strpos($r->get_error_message(), 'weekly booking on Sundays'), 'a weekly booking on Sundays is refused');
 
-$S::save_rules(10, array(array('repeat' => 'once', 'from' => '2026-11-29', 'time' => '10:00'), array('repeat' => 'once', 'from' => '2026-11-30', 'time' => '10:00')));
-check(1 === count($S::rules(10)) && '2026-11-30' === $S::rules(10)[0]['from'], 'the student\'s own form turns a closed day away too, keeping the rest');
+// A Sunday and a Monday well ahead (it was 29 and 30 November 2026, which
+// failed once 30 November had gone by: a one-time booking must be ahead).
+$S::save_rules(10, array(array('repeat' => 'once', 'from' => '2027-10-03', 'time' => '10:00'), array('repeat' => 'once', 'from' => '2027-10-04', 'time' => '10:00')));
+check(1 === count($S::rules(10)) && '2027-10-04' === $S::rules(10)[0]['from'], 'the student\'s own form turns a closed day away too, keeping the rest');
 check(false !== strpos(implode(' ', (array) get_transient('bftd_sched_warn_1')), 'The booking on'), 'and says which and why');
 $GLOBALS['META'][10][$S::RULES_KEY][] = array('id' => 'old', 'day' => '7', 'time' => '09:00', 'minutes' => 50, 'from' => '', 'tutor' => 0, 'repeat' => 'weekly', 'until' => '', 'type' => 'tutoring');
 $S::save_rules(10, array_merge($S::rules(10), array()));

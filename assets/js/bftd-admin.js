@@ -2030,6 +2030,8 @@ function bftdThumb( id, thumb, full ) {
 						var $p = $( '#bftd-' + id ).find( '> .bftd-section-head .bftd-section-meta .bftd-pill' );
 						if ( $p.length ) $p.attr( 'class', 'bftd-pill bftd-pill-' + pill.tone ).text( pill.text );
 					} );
+					// The editors' words are the saved ones now (1.224.1).
+					$( document ).trigger( 'bftd:saved' );
 				}
 			} )
 			.fail( function ( xhr ) {
@@ -2406,10 +2408,17 @@ function bftdThumb( id, thumb, full ) {
 	} );
 
 	// The editors live in an iframe, so typing in one never reaches the form.
+	// An editor loading its saved words fires the same events as typing, so
+	// only a change from the words it opened with counts (Karl, 1.224.1:
+	// "why does it say not saved yet when its published").
 	function watchEditor( ed ) {
 		if ( ! ed || ed.bftdPill ) return;
 		ed.bftdPill = true;
+		ed.bftdStart = null;
+		function opened() { setTimeout( function () { ed.bftdStart = ed.getContent(); }, 0 ); }
+		if ( ed.initialized ) opened(); else ed.on( 'init', opened );
 		ed.on( 'input keyup change SetContent ExecCommand', function () {
+			if ( null === ed.bftdStart || ed.getContent() === ed.bftdStart ) return;
 			var el = ed.getElement ? ed.getElement() : null;
 			if ( el ) stale( $( el ).closest( '.bftd-section' ) );
 		} );
@@ -2425,6 +2434,10 @@ function bftdThumb( id, thumb, full ) {
 		return true;
 	}
 	$( document ).on( 'tinymce-editor-init', function ( e, ed ) { watchEditor( ed ); } );
+	$( document ).on( 'bftd:saved', function () {
+		var list = ( window.tinymce && tinymce.editors ) || [];
+		for ( var i = 0; i < list.length; i++ ) if ( list[ i ].bftdPill && null !== list[ i ].bftdStart ) list[ i ].bftdStart = list[ i ].getContent();
+	} );
 	if ( ! hookEditors() ) {
 		var tries = 0;
 		var waiting = setInterval( function () {
