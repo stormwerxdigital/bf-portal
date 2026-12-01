@@ -447,6 +447,15 @@ class BFTD_Schema {
 	 * that is the same whichever assessment it was.
 	 */
 	public static function card_section( $section_id, $section, $values ) {
+		// A choice named under the card's title, such as the spelling test's
+		// word list (Karl, 1.224.2). Nothing changes until one is chosen.
+		if ( ! empty( $section['card_summary'] ) ) {
+			$cs  = $section['card_summary'];
+			$fd  = $section['fields'][ $cs['field'] ] ?? array();
+			$val = (string) ( $values[ $cs['field'] ] ?? '' );
+			if ( isset( $fd['aliases'][ $val ] ) ) $val = $fd['aliases'][ $val ];
+			if ( '' !== $val && isset( $fd['options'][ $val ] ) ) $section['summary'] = sprintf( $cs['format'], $fd['options'][ $val ] );
+		}
 		if ( empty( $section['form_card'] ) ) return $section;
 		$form = self::active_form( $section_id, $values );
 		if ( '' === $form || empty( $section['form_card'][ $form ] ) ) return $section;
@@ -1550,6 +1559,8 @@ class BFTD_Schema {
 		// The card's "Goal 25 words correct" is not the goal: the test is
 		// there to find gaps, not to get them all (Karl, 1.223.0).
 		$s['dxsec-5']['hide_goal']       = true;
+		// The word list's grade under the card's title (Karl, 1.224.2).
+		$s['dxsec-5']['card_summary']    = array( 'field' => 'word_list', 'format' => '%s word list, whole words and sounds correct' );
 		$s['dxsec-5']['fields']          = array(
 			'word_list' => array(
 				'type'    => 'select',
