@@ -1560,7 +1560,8 @@ class BFTD_Schema {
 		// there to find gaps, not to get them all (Karl, 1.223.0).
 		$s['dxsec-5']['hide_goal']       = true;
 		// The word list's grade under the card's title (Karl, 1.224.2).
-		$s['dxsec-5']['card_summary']    = array( 'field' => 'word_list', 'format' => '%s word list, whole words and sounds correct' );
+		// Just the grade (Karl, 1.224.6: "too much blah blah").
+		$s['dxsec-5']['card_summary']    = array( 'field' => 'word_list', 'format' => '%s' );
 		$s['dxsec-5']['fields']          = array(
 			'word_list' => array(
 				'type'    => 'select',
