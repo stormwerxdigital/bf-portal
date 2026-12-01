@@ -447,7 +447,7 @@ HTML,
 			'High Frequency Words'                  => array( 'Reading common words by their sounds' ),
 			'Read, Read Back, Read Again'           => array( 'Reading a passage smoothly' ),
 			'Sound Search Activity'                 => array( 'Finding a pattern in a real text' ),
-			'Key word, Action, Thing (KAT)'         => array( 'Working out what a sentence is saying' ),
+			'KAT Practice (Knowledge Acquisition and Transformation)' => array( 'Finding and expanding the main idea of a text' ),
 		);
 	}
 
@@ -529,7 +529,7 @@ HTML,
 	private static function sample_t23() {
 		return array(
 			'Sound Search Activity'         => true,
-			'Key word, Action, Thing (KAT)' => true,
+			'KAT Practice (Knowledge Acquisition and Transformation)' => true,
 			'Homophones'                    => true,
 		);
 	}
@@ -584,7 +584,7 @@ HTML,
 			'Handwriting Fluency with a Metronome' => 'Once every letter can be formed correctly, a metronome adds a steady rhythm. Still untimed, still practice, but it builds the evenness that makes writing effortless.',
 			'Multisyllable Split Word Reading' => 'Splitting a long word between two chunks, reading each, then blending. A strategy for any unfamiliar word rather than a list to learn.',
 			'Same Spelling / Different Sound' => 'The letters ea say something different in dream, bread and great. Children learn to flex the sound until the word makes sense, which is what proficient readers do.',
-			'Key word, Action, Thing (KAT)' => 'A simple frame for working out what a sentence is actually saying, used on real text rather than on comprehension questions.',
+			'KAT Practice (Knowledge Acquisition and Transformation)' => 'A comprehension routine on real text: work out how it is organised, put its main idea in a sentence, build on it, then answer a question the text only implies.',
 			'High Frequency Words' => 'The words that appear most often, taught by their sounds and spellings like every other word, not memorised as shapes.',
 			'Listen, Tally, Say, Write (LTSW)' => 'Listen to the word, tally its sounds, say it, write it. Four steps that catch the sounds a child would otherwise leave out.',
 			'Homophones' => 'Words that sound the same and are spelled differently, sorted by meaning: their, there and they\'re stop being a trap once the meaning drives the spelling.',
@@ -629,11 +629,11 @@ HTML,
 			9 => array( array( array( 'Phoneme Manipulation: Deletion', 0 ), array( 'Multisyllable Sound Lines', 0 ), array( 'Handwriting Fluency with a Metronome', 0 ), array( 'Same Spelling / Different Sound', 1 ) ) ),
 			10 => array( array( array( 'Handwriting Fluency with a Metronome', 0 ), array( 'Multisyllable Split Word Reading', 0 ) ) ),
 			11 => array( array( array( 'Read, Read Back, Read Again', 0 ) ) ),
-			12 => array( array( array( 'Key word, Action, Thing (KAT)', 1 ) ) ),
-			13 => array( array( array( 'Phoneme Manipulation: Deletion', 0 ), array( 'Key word, Action, Thing (KAT)', 0 ), array( 'High Frequency Words', 1 ) ) ),
+			12 => array( array( array( 'KAT Practice (Knowledge Acquisition and Transformation)', 1 ) ) ),
+			13 => array( array( array( 'Phoneme Manipulation: Deletion', 0 ), array( 'KAT Practice (Knowledge Acquisition and Transformation)', 0 ), array( 'High Frequency Words', 1 ) ) ),
 			14 => array( array( array( 'Same Sound / Different Spelling', 0 ), array( 'High Frequency Words', 0 ), array( 'Listen, Tally, Say, Write (LTSW)', 1 ) ) ),
 			15 => array( array( array( 'Homophones', 1 ) ) ),
-			16 => array( array( array( 'Read, Read Back, Read Again', 0 ), array( 'Key word, Action, Thing (KAT)', 0 ), array( 'Multisyllable Spelling', 1 ) ) ),
+			16 => array( array( array( 'Read, Read Back, Read Again', 0 ), array( 'KAT Practice (Knowledge Acquisition and Transformation)', 0 ), array( 'Multisyllable Spelling', 1 ) ) ),
 		);
 
 		/*
@@ -671,7 +671,7 @@ HTML,
 			1 => 'We began with the alphabet timing, then moved straight into sound lines using words from Demo\'s own speech. He was cautious at first and much more willing by the end of the fifty minutes.',
 			5 => 'Read, Read Back, Read Again on The Yucky Feeling. First pass was effortful, third pass was smooth and expressive. Demo noticed the difference himself, which matters more than the timing.',
 			9 => 'Multisyllable sound lines on four and five syllable words. Demo\'s instinct is still to guess from the first letter, and he is catching himself doing it, which is the step before stopping.',
-			13 => 'Key word, Action, Thing applied to Rook of the Pines. Demo summarised page two back to me with no prompting.',
+			13 => 'KAT practice on Rook of the Pines. Demo summarised page two back to me with no prompting.',
 			16 => 'Multisyllable spelling introduced, then straight into a Grade 4 text. He read it.',
 		);
 		// What used to be "what to do at home" is the homework, since the

@@ -50,6 +50,7 @@ foreach (array('HCOS', '2015-10-21', 'Wheely', 'wheelie', 'AKTVY', 'COMPATISHON'
   check(false === stripos($dxsrc, $gone), "no \"$gone\" from the real assessment");
 }
 check('Cedar Hollow Elementary' === $f['student']['school'] && '2015-04-17' === $f['student']['birth_date'], 'a made-up school and birth date');
+check(false === strpos($dxsrc, 'Key word, Action, Thing') && false !== strpos($dxsrc, "'KAT Practice (Knowledge Acquisition and Transformation)' =>"), 'KAT is the practice\'s own activity, Knowledge Acquisition and Transformation (Karl, 1.224.5)');
 check('25' === $f['dxsec-1']['score'] && '35' === $f['dxsec-2']['score'] && 'grade-1' === $f['dxsec-3']['score'], '25 letters, 35 of 36 sounds, reading independently at Grade 1');
 check(76 === (int) $f['dxsec-4']['words'] - (int) $f['dxsec-4']['errors'] && 'grade-2' === $f['dxsec-4']['grade_read'], '76 correct words a minute on a Grade 2 passage');
 check('10' === $f['dxsec-5']['score'] && '81' === $f['dxsec-5']['spellings'] && 'grade-2' === $f['dxsec-5']['word_list'], '10 of 25 words, 81 of 99 spellings, on the Grade 2 list');
