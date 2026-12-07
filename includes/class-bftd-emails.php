@@ -290,6 +290,10 @@ class BFTD_Emails {
 	public static function may_send( $key, $context = array() ) {
 		$settings = self::settings();
 		if ( ! empty( $settings['paused'] ) ) return 'All outgoing email is paused in settings.';
+		// A deactivated account is sent nothing (1.225.0).
+		if ( ! empty( $context['to'] ) && class_exists( 'BFTD_Deactivate' ) && BFTD_Deactivate::is_deactivated_email( $context['to'] ) ) {
+			return 'The account is deactivated.';
+		}
 
 		// Families and teachers are never emailed automatically (Karl, 1.204):
 		// only a send somebody has clicked goes out, whatever the rule says.
@@ -434,6 +438,8 @@ class BFTD_Emails {
 		if ( class_exists( 'BFTD_Autosave' ) && BFTD_Autosave::$dry ) return false;
 		if ( ! $to_email || ! is_email( $to_email ) ) return false;
 		if ( ! empty( self::settings()['paused'] ) ) return false;
+		// A deactivated account is sent nothing (1.225.0).
+		if ( class_exists( 'BFTD_Deactivate' ) && BFTD_Deactivate::is_deactivated_email( $to_email ) ) return false;
 
 		$sent = self::deliver( $to_email, $subject, self::wrap_html( $preview, $message ) );
 
