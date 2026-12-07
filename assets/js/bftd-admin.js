@@ -2155,6 +2155,16 @@ function bftdThumb( id, thumb, full ) {
 	// A save by a person is what the copy was standing in for.
 	$form.on( 'submit', function () { stopped = true; clearTimeout( timer ); } );
 
+	// Update saved without a reload (1.225.1): the record is the saved one
+	// now, so autosave carries on from it.
+	$( document ).on( 'bftd:updated', function ( e, modified ) {
+		if ( modified ) seen = modified;
+		dirty = false;
+		stopped = false;
+		clearTimeout( timer );
+		say( '', '' );
+	} );
+
 } )( jQuery );
 
 /* ==========================================================================
@@ -4072,3 +4082,121 @@ function bftdThumb( id, thumb, full ) {
 		follow();
 	} );
 }() );
+
+/* ==========================================================================
+   Update without reloading the page (Karl, 1.225.1: "whenever update is
+   clicked, it must update with ajax, instead of reloading the page").
+
+   On a published record of ours, Update sends exactly the form the button
+   would have sent, to the same place, so every save rule on the server runs
+   as before. The page that comes back is read rather than shown: its notice,
+   its section pills and its hidden values (new ids, a fresh nonce) are taken
+   into this page, and the screen stays where it was.
+
+   Anything other than a plain update falls back to WordPress's own way: if
+   the record is no longer published (a check kept it as a draft), or the
+   form came back with new parts, the page goes to the saved record; if the
+   save did not come back as an edit screen at all, the form is sent the
+   ordinary way.
+   ========================================================================== */
+( function ( $ ) {
+	'use strict';
+
+	if ( ! window.BFTD || '1' !== String( BFTD.ajax_update ) || ! window.fetch || ! window.DOMParser || ! window.FormData ) return;
+	var form = document.querySelector( 'form#post' );
+	if ( ! form ) return;
+
+	var updating = false;
+	var sending  = false;
+	$( document ).on( 'click', '#publish', function () { updating = true; } );
+	$( document ).on( 'click', '#save-post, #post-preview, a.submitdelete', function () { updating = false; } );
+
+	function buttons() {
+		$( '#publishing-action .spinner' ).removeClass( 'is-active' );
+		$( '#submitpost' ).find( ':submit, a.submitdelete, #post-preview' ).removeClass( 'disabled' ).prop( 'disabled', false );
+		$( '#publish' ).removeClass( 'disabled' ).prop( 'disabled', false );
+		$( form ).removeClass( 'submitting' );
+	}
+
+	function notice( text, kind ) {
+		$( '.bftd-update-notice, #message' ).remove();
+		var $n = $( '<div id="message" class="notice is-dismissible bftd-update-notice" role="status"><p></p></div>' ).addClass( 'notice-' + kind );
+		$n.find( 'p' ).text( text );
+		var $at = $( '.wrap .wp-header-end' ).first();
+		if ( $at.length ) $n.insertAfter( $at ); else $n.prependTo( $( '.wrap' ).first() );
+	}
+
+	/* Hidden values the server wrote (a new row's id, a fresh nonce). A name
+	   the saved form has and this one does not means the form has grown new
+	   parts, which only the full page can draw. */
+	function takeHidden( saved ) {
+		var mine = {};
+		form.querySelectorAll( 'input[type=hidden][name]' ).forEach( function ( el ) {
+			( mine[ el.name ] = mine[ el.name ] || [] ).push( el );
+		} );
+		var seen = {};
+		var grown = false;
+		saved.querySelectorAll( 'input[type=hidden][name]' ).forEach( function ( el ) {
+			var i = seen[ el.name ] = ( seen[ el.name ] || 0 ) + 1;
+			var here = mine[ el.name ] && mine[ el.name ][ i - 1 ];
+			if ( here ) here.value = el.value;
+			else if ( /^bftd/.test( el.name ) ) grown = true;
+		} );
+		return ! grown;
+	}
+
+	function takePills( doc ) {
+		doc.querySelectorAll( '.bftd-section' ).forEach( function ( sec ) {
+			if ( ! sec.id ) return;
+			var src  = sec.querySelector( '.bftd-section-head .bftd-section-meta .bftd-pill' );
+			var here = document.getElementById( sec.id );
+			var dest = here && here.querySelector( '.bftd-section-head .bftd-section-meta .bftd-pill' );
+			if ( src && dest ) { dest.className = src.className; dest.textContent = src.textContent; }
+		} );
+	}
+
+	$( document ).on( 'submit', '#post', function ( e ) {
+		if ( ! updating || sending || e.isDefaultPrevented() ) return;
+		updating = false;
+		e.preventDefault();
+		sending = true;
+
+		if ( window.tinymce && tinymce.triggerSave ) tinymce.triggerSave();
+		var fd = new FormData( form );
+		var $b = $( '#publish' );
+		fd.append( $b.attr( 'name' ) || 'save', $b.val() || 'Update' );
+
+		fetch( form.getAttribute( 'action' ) || 'post.php', { method: 'POST', body: fd, credentials: 'same-origin' } )
+			.then( function ( r ) { return r.text().then( function ( t ) { return { r: r, t: t }; } ); } )
+			.then( function ( x ) {
+				var doc    = new DOMParser().parseFromString( x.t, 'text/html' );
+				var saved  = doc.querySelector( 'form#post' );
+				var status = doc.querySelector( '#original_post_status' );
+
+				// Not an edit screen back: send it the ordinary way.
+				if ( ! x.r.ok || ! saved ) { sending = false; HTMLFormElement.prototype.submit.call( form ); return; }
+
+				// Saved, but no longer a plain published record, or the form
+				// has grown: show the saved record as WordPress would.
+				if ( ! status || 'publish' !== status.value || ! takeHidden( saved ) ) { window.location.href = x.r.url; return; }
+
+				takePills( doc );
+				var msg = doc.querySelector( '#message p' );
+				notice( msg ? msg.textContent : 'Updated.', 'success' );
+
+				// The editors' words and the record's time are the saved ones now.
+				if ( window.tinymce && tinymce.editors ) {
+					for ( var i = 0; i < tinymce.editors.length; i++ ) if ( tinymce.editors[ i ].setDirty ) tinymce.editors[ i ].setDirty( false );
+				}
+				var m = /"modified":"([^"]*)"/.exec( x.t );
+				$( document ).trigger( 'bftd:saved' ).trigger( 'bftd:updated', [ m ? m[1] : '' ] );
+				sending = false;
+				buttons();
+			} )
+			.catch( function () {
+				sending = false;
+				buttons();
+				notice( 'Could not update just now. Check your connection and press Update again.', 'error' );
+			} );
+	} );
+}( jQuery ) );
