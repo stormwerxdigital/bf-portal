@@ -5,7 +5,7 @@
  * Primary Branch: main
  * Plugin URI:  https://bftutoring.com
  * Description: The parent portal and the tutor back end for Brilliant Futures Tutoring. Reading diagnostics, living progress reports, lesson records, per-section conversations, a full activity log, and customisable email with send rules.
- * Version:     1.227.1
+ * Version:     1.227.2
  * Author:      Stormwerx Digital
  * Author URI:  https://stormwerxdigital.com
  * Text Domain: bftd
@@ -17,7 +17,7 @@
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'BFTD_VERSION', '1.227.1' );
+define( 'BFTD_VERSION', '1.227.2' );
 define( 'BFTD_PATH', plugin_dir_path( __FILE__ ) );
 define( 'BFTD_URL', plugin_dir_url( __FILE__ ) );
 
@@ -123,6 +123,15 @@ final class BFTD_Plugin {
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'admin_assets' ) );
 	}
 
+	/**
+	 * Does this record's edit screen save in place? Update on a published
+	 * or private record, Save draft on one not published yet. A scheduled
+	 * record, or one in the bin, saves the ordinary way.
+	 */
+	public static function saves_in_place( $post ) {
+		return $post && in_array( $post->post_status, array( 'publish', 'private', 'draft', 'pending', 'auto-draft' ), true );
+	}
+
 	public static function admin_assets( $hook ) {
 		// One font list, shared with the report and the preview. When the back
 		// end kept its own, the editor lost the alphabet face the report used,
@@ -198,9 +207,10 @@ final class BFTD_Plugin {
 			'has_draft'  => ( $ours && class_exists( 'BFTD_Autosave' ) && BFTD_Autosave::showing_draft() ) ? 1 : 0,
 			'draft_line' => class_exists( 'BFTD_Autosave' ) ? BFTD_Autosave::DRAFT_LINE : '',
 			'modified' => $post ? $post->post_modified_gmt : '',
-			// Update saves without reloading the page, on a published record
-			// of ours (Karl, 1.225.1).
-			'ajax_update' => ( $ours && $post && ! $draft && 'publish' === $post->post_status ) ? 1 : 0,
+			// Update (a published record) and Save draft (one not published
+			// yet) save without reloading the page, on a record of ours (Karl,
+			// 1.225.1 and 1.227.2). A scheduled record saves as before.
+			'ajax_update' => ( $ours && $post && self::saves_in_place( $post ) ) ? 1 : 0,
 			// What each track is called, so the activity list can head its two
 			// groups without the names being written out a second time in a
 			// script where nobody would think to look for them.

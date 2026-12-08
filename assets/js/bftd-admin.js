@@ -4157,20 +4157,25 @@ function bftdSafeNodes( html, doc ) {
 }() );
 
 /* ==========================================================================
-   Update without reloading the page (Karl, 1.225.1: "whenever update is
-   clicked, it must update with ajax, instead of reloading the page").
+   Update and Save draft without reloading the page (Karl, 1.225.1:
+   "whenever update is clicked, it must update with ajax, instead of
+   reloading the page"; 1.227.2: Save draft too, on reports and sessions).
 
-   On a published record of ours, Update sends exactly the form the button
-   would have sent, to the same place, so every save rule on the server runs
-   as before. The page that comes back is read rather than shown: its notice,
-   its section pills and its hidden values (new ids, a fresh nonce) are taken
-   into this page, and the screen stays where it was.
+   On a record of ours, Update (a published record) and Save draft (one not
+   published yet) send exactly the form the button would have sent, to the
+   same place, so every save rule on the server runs as before: the nonce,
+   the capability check, the draft and publish rules, change tracking and
+   the activity log. The page that comes back is read rather than shown: its
+   notices, its section pills and its hidden values (new ids, a fresh nonce)
+   are taken into this page, and the screen stays where it was, scrolled to
+   the same place with the same sections open.
 
-   Anything other than a plain update falls back to WordPress's own way: if
-   the record is no longer published (a check kept it as a draft), or the
-   form came back with new parts, the page goes to the saved record; if the
-   save did not come back as an edit screen at all, the form is sent the
-   ordinary way.
+   Publish on a draft is not one of them: the record becomes a different
+   kind of screen, so it goes to the saved page as WordPress would. So does
+   any save after which the record's status is not what it was (a check
+   kept it as a draft), or whose form came back with new parts. A save the
+   server refused, or one that never arrived, is said here, and everything
+   typed stays on the screen to try again.
    ========================================================================== */
 ( function ( $ ) {
 	'use strict';
@@ -4179,24 +4184,81 @@ function bftdSafeNodes( html, doc ) {
 	var form = document.querySelector( 'form#post' );
 	if ( ! form ) return;
 
-	var updating = false;
-	var sending  = false;
-	$( document ).on( 'click', '#publish', function () { updating = true; } );
-	$( document ).on( 'click', '#save-post, #post-preview, a.submitdelete', function () { updating = false; } );
+	var UNPUBLISHED = [ 'draft', 'pending', 'auto-draft' ];
+	var PUBLISHED   = [ 'publish', 'private' ];
+
+	function status() { return $( '#original_post_status' ).val() || ''; }
+
+	// Which button sent the form, and only when it is one saved in place.
+	var button  = null;
+	var sending = false;
+	$( document ).on( 'click', '#publish', function () {
+		button = -1 !== PUBLISHED.indexOf( status() ) ? this : null;
+	} );
+	$( document ).on( 'click', '#save-post', function () {
+		button = -1 !== UNPUBLISHED.indexOf( status() ) ? this : null;
+	} );
+	$( document ).on( 'click', '#post-preview, a.submitdelete', function () { button = null; } );
 
 	function buttons() {
-		$( '#publishing-action .spinner' ).removeClass( 'is-active' );
+		$( '#publishing-action .spinner, #save-action .spinner' ).removeClass( 'is-active' );
 		$( '#submitpost' ).find( ':submit, a.submitdelete, #post-preview' ).removeClass( 'disabled' ).prop( 'disabled', false );
-		$( '#publish' ).removeClass( 'disabled' ).prop( 'disabled', false );
+		$( '#publish, #save-post' ).removeClass( 'disabled' ).prop( 'disabled', false );
 		$( form ).removeClass( 'submitting' );
 	}
 
+	function clean( text ) { return String( text || '' ).replace( /\s+/g, ' ' ).trim(); }
+
 	function notice( text, kind ) {
 		$( '.bftd-update-notice, #message' ).remove();
-		var $n = $( '<div id="message" class="notice is-dismissible bftd-update-notice" role="status"><p></p></div>' ).addClass( 'notice-' + kind );
+		var $n = $( '<div id="message" class="notice is-dismissible bftd-update-notice"><p></p></div>' )
+			.addClass( 'notice-' + kind )
+			.attr( 'role', 'error' === kind ? 'alert' : 'status' );
 		$n.find( 'p' ).text( text );
 		var $at = $( '.wrap .wp-header-end' ).first();
 		if ( $at.length ) $n.insertAfter( $at ); else $n.prependTo( $( '.wrap' ).first() );
+		return $n;
+	}
+
+	/* The same word beside the buttons, which stay on screen however far down
+	   the report somebody is (the side column is sticky), where the notice
+	   at the top may be out of sight. The notice is the one read out. */
+	function line( text, kind ) {
+		var $l = $( '.bftd-save-line' );
+		if ( ! $l.length ) {
+			$l = $( '<span class="bftd-autosave-status bftd-save-line" aria-hidden="true"></span>' );
+			var $where = $( '#major-publishing-actions' ).first();
+			if ( ! $where.length ) return;
+			$l.appendTo( $where );
+		}
+		$l.attr( 'class', 'bftd-autosave-status bftd-save-line is-' + kind ).text( text );
+	}
+
+	/* A notice added or taken away at the top would push the report up or
+	   down under somebody who is half way through it. Whatever was on
+	   screen stays where it was. */
+	function keepPlace( fn ) {
+		var y   = window.pageYOffset || 0;
+		var top = form.getBoundingClientRect().top;
+		fn();
+		if ( y > 0 ) window.scrollBy( 0, form.getBoundingClientRect().top - top );
+	}
+
+	/* Notices the saved page shows once (slots turned away, a duplicate
+	   draft) would be lost with the page nobody sees, so they come across,
+	   after the saved message. One already on this screen is not repeated. */
+	function takeNotices( doc, $after ) {
+		var here = {};
+		$( '.notice' ).not( '.inline, .bftd-update-notice' ).each( function () { here[ clean( $( this ).text() ) ] = true; } );
+		doc.querySelectorAll( '.notice' ).forEach( function ( n ) {
+			if ( 'message' === n.id || n.classList.contains( 'inline' ) || n.hidden || n.closest( 'form#post' ) ) return;
+			var t = clean( n.textContent );
+			if ( ! t || here[ t ] ) return;
+			here[ t ] = true;
+			var $n = $( document.importNode( n, true ) ).addClass( 'bftd-update-notice' );
+			$n.insertAfter( $after );
+			$after = $n;
+		} );
 	}
 
 	/* Hidden values the server wrote (a new row's id, a fresh nonce). A name
@@ -4229,33 +4291,64 @@ function bftdSafeNodes( html, doc ) {
 	}
 
 	$( document ).on( 'submit', '#post', function ( e ) {
-		if ( ! updating || sending || e.isDefaultPrevented() ) return;
-		updating = false;
+		var $b = button ? $( button ) : null;
+		button = null;
+		if ( ! $b || sending || e.isDefaultPrevented() ) return;
 		e.preventDefault();
 		sending = true;
 
+		var before = status();
+		var draft  = 'save-post' === $b.attr( 'id' );
+		var again  = draft ? 'Save draft' : 'Update';
+
 		if ( window.tinymce && tinymce.triggerSave ) tinymce.triggerSave();
 		var fd = new FormData( form );
-		var $b = $( '#publish' );
-		fd.append( $b.attr( 'name' ) || 'save', $b.val() || 'Update' );
+		fd.append( $b.attr( 'name' ) || 'save', $b.val() || again );
+
+		function failed( why ) {
+			sending = false;
+			buttons();
+			keepPlace( function () {
+				notice( ( why ? why + ' ' : 'Not saved. ' ) + 'Everything you typed is still here. Check your connection and press ' + again + ' again.', 'error' );
+			} );
+			line( 'Not saved. Press ' + again + ' again.', 'bad' );
+		}
 
 		fetch( form.getAttribute( 'action' ) || 'post.php', { method: 'POST', body: fd, credentials: 'same-origin' } )
 			.then( function ( r ) { return r.text().then( function ( t ) { return { r: r, t: t }; } ); } )
 			.then( function ( x ) {
-				var doc    = new DOMParser().parseFromString( x.t, 'text/html' );
-				var saved  = doc.querySelector( 'form#post' );
-				var status = doc.querySelector( '#original_post_status' );
+				var doc   = new DOMParser().parseFromString( x.t, 'text/html' );
+				var saved = doc.querySelector( 'form#post' );
+				var st    = doc.querySelector( '#original_post_status' );
+				var after = st ? st.value : '';
 
-				// Not an edit screen back: send it the ordinary way.
-				if ( ! x.r.ok || ! saved ) { sending = false; HTMLFormElement.prototype.submit.call( form ); return; }
+				// The server refused it (an expired link, a permission) or it
+				// failed. Say so and keep the page, so nothing typed is lost.
+				var die = doc.querySelector( '.wp-die-message, #error-page p' );
+				if ( ! x.r.ok || die ) { failed( die ? 'Not saved: ' + clean( die.textContent ) : '' ); return; }
+				// Some other page came back: show it, as WordPress would.
+				if ( ! saved ) { window.location.href = x.r.url; return; }
 
-				// Saved, but no longer a plain published record, or the form
-				// has grown: show the saved record as WordPress would.
-				if ( ! status || 'publish' !== status.value || ! takeHidden( saved ) ) { window.location.href = x.r.url; return; }
+				// Saved, but the record is not what it was (published, or a
+				// check kept it as a draft), or the form has grown: show the
+				// saved record as WordPress would.
+				var same = after === before || ( 'auto-draft' === before && 'draft' === after );
+				if ( ! same || ! takeHidden( saved ) ) { window.location.href = x.r.url; return; }
+
+				// A brand new record has an address now.
+				$( '#original_post_status' ).val( after );
+				if ( 'auto-draft' === before ) {
+					$( '#auto_draft' ).remove();
+					if ( window.history && history.replaceState ) {
+						history.replaceState( null, '', String( x.r.url ).replace( /([?&])message=\d+&?/, '$1' ).replace( /[?&]$/, '' ) );
+					}
+				}
 
 				takePills( doc );
-				var msg = doc.querySelector( '#message p' );
-				notice( msg ? msg.textContent : 'Updated.', 'success' );
+				var msg  = doc.querySelector( '#message p' );
+				var said = msg ? clean( msg.textContent ) : ( draft ? 'Draft saved.' : 'Updated.' );
+				keepPlace( function () { takeNotices( doc, notice( said, 'success' ) ); } );
+				line( said, 'good' );
 
 				// The editors' words and the record's time are the saved ones now.
 				if ( window.tinymce && tinymce.editors ) {
@@ -4266,10 +4359,6 @@ function bftdSafeNodes( html, doc ) {
 				sending = false;
 				buttons();
 			} )
-			.catch( function () {
-				sending = false;
-				buttons();
-				notice( 'Could not update just now. Check your connection and press Update again.', 'error' );
-			} );
+			.catch( function () { failed( '' ); } );
 	} );
 }( jQuery ) );
