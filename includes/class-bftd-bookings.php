@@ -211,6 +211,41 @@ class BFTD_Bookings {
 		return true;
 	}
 
+	/** One appointment, as the portal books it: calendar, moment, title, contact. */
+	public static function sig( $calendar, $start, $title, $contact ) {
+		return (string) $calendar . '|' . (int) strtotime( (string) $start ) . '|' . trim( (string) $title ) . '|' . (string) $contact;
+	}
+
+	/**
+	 * The live appointments on these sessions' calendars over their dates,
+	 * by sig(): sig => ids. Empty when GoHighLevel cannot be read, so a
+	 * failed read changes nothing (1.225.3).
+	 */
+	public static function found( $wanted ) {
+		$span = array();
+		foreach ( $wanted as $w ) {
+			$s = (int) strtotime( (string) $w['start'] );
+			$e = (int) strtotime( (string) $w['end'] );
+			if ( ! $s ) continue;
+			$c = (string) $w['calendar'];
+			$span[ $c ] = isset( $span[ $c ] ) ? array( min( $span[ $c ][0], $s ), max( $span[ $c ][1], $e ? $e : $s ) ) : array( $s, $e ? $e : $s );
+		}
+		$out = array();
+		foreach ( $span as $cal => $r ) {
+			list( , $data, $err ) = BFTD_GHL::request( 'GET', '/calendars/events', array(
+				'locationId' => BFTD_GHL::location(), 'calendarId' => $cal,
+				'startTime'  => ( $r[0] - 3600 ) * 1000, 'endTime' => ( $r[1] + 3600 ) * 1000,
+			), null, self::VERSION );
+			if ( '' !== $err ) continue;
+			foreach ( (array) ( $data['events'] ?? array() ) as $e ) {
+				if ( empty( $e['id'] ) || ! empty( $e['deleted'] ) ) continue;
+				if ( 'cancelled' === strtolower( (string) ( $e['appointmentStatus'] ?? '' ) ) ) continue;
+				$out[ self::sig( $e['calendarId'] ?? $cal, $e['startTime'] ?? '', $e['title'] ?? '', $e['contactId'] ?? '' ) ][] = (string) $e['id'];
+			}
+		}
+		return $out;
+	}
+
 	/** GoHighLevel no longer has this appointment (1.225.2). */
 	public static function gone( $code, $err ) {
 		return 404 === (int) $code || (bool) preg_match( '/(event|appointment) id is invalid|not found|does not exist/i', (string) $err );
@@ -295,6 +330,37 @@ class BFTD_Bookings {
 		// (Karl, 1.191). A move is always told.
 		$next = $wanted ? (string) array_key_first( $wanted ) : '';
 
+		// What GoHighLevel already holds (1.225.3). Sends that ran at the same
+		// time each booked a session, and only one booking was remembered, so
+		// a tutor's calendar showed the same session twice. An appointment that
+		// is exactly one of ours (calendar, time, title, contact) is taken as
+		// that session's, rather than booked again; any further copy of it is
+		// removed. Nothing else on the calendar is touched.
+		$state['adopted'] = 0;
+		$state['removed'] = 0;
+		$found = $wanted ? self::found( $wanted ) : array();
+		if ( $found ) {
+			$known = array();
+			foreach ( $map as $m ) if ( ! empty( $m['id'] ) ) $known[ (string) $m['id'] ] = true;
+			foreach ( $wanted as $key => $w ) {
+				$ids = $found[ self::sig( $w['calendar'], $w['start'], $w['title'], $w['contact'] ) ] ?? array();
+				if ( ! $ids ) continue;
+				$mine = (string) ( $map[ $key ]['id'] ?? '' );
+				if ( '' === $mine ) {
+					foreach ( $ids as $id ) if ( ! isset( $known[ $id ] ) ) { $mine = $id; break; }
+					if ( '' === $mine ) continue;
+					$map[ $key ]    = array_merge( $w, array( 'id' => $mine ) );
+					$known[ $mine ] = true;
+					$state['adopted']++;
+				}
+				foreach ( $ids as $id ) {
+					if ( $id === $mine || isset( $known[ $id ] ) ) continue;
+					list( $code, , $err ) = BFTD_GHL::request( 'DELETE', '/calendars/events/' . rawurlencode( $id ), array(), null, self::VERSION );
+					if ( '' === $err || 404 === (int) $code ) $state['removed']++;
+				}
+			}
+		}
+
 		$fail = array();
 		foreach ( $wanted as $key => $w ) {
 			$had = $map[ $key ] ?? null;
@@ -337,8 +403,10 @@ class BFTD_Bookings {
 
 		update_post_meta( $sid, self::MAP_KEY, $map );
 		if ( $fail ) $state['error'] = 'GoHighLevel did not take ' . count( $fail ) . ' of the changes: ' . $fail[0];
-		if ( $state['made'] || $state['moved'] || $state['cancelled'] ) {
+		if ( $state['made'] || $state['moved'] || $state['cancelled'] || $state['adopted'] || $state['removed'] ) {
 			$bits = array();
+			if ( $state['adopted'] ) $bits[] = $state['adopted'] . ' already there, kept';
+			if ( $state['removed'] ) $bits[] = $state['removed'] . ' duplicate' . ( 1 === $state['removed'] ? '' : 's' ) . ' removed';
 			if ( $state['made'] )      $bits[] = $state['made'] . ' booked';
 			if ( $state['moved'] )     $bits[] = $state['moved'] . ' changed';
 			if ( $state['cancelled'] ) $bits[] = $state['cancelled'] . ' cancelled';

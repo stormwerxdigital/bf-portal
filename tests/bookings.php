@@ -22,8 +22,10 @@ function wp_remote_request($url, $args) {
   $m = $args['method']; $path = parse_url($url, PHP_URL_PATH); parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
   $body = isset($args['body']) ? json_decode($args['body'], true) : null;
   $GLOBALS['CALLS'][] = array($m, $path, $body, $q, $args['headers']['Version']);
-  if (!empty($GLOBALS['BUSY'])) { $GLOBALS['BUSY']--; return array('code' => 429, 'body' => json_encode(array('message' => 'Too Many Requests'))); }
+  if ('GET' !== $m && !empty($GLOBALS['BUSY'])) { $GLOBALS['BUSY']--; return array('code' => 429, 'body' => json_encode(array('message' => 'Too Many Requests'))); }
   if ('PUT' === $m && !empty($GLOBALS['GONE_PUT'])) return array('code' => 400, 'body' => json_encode(array('message' => 'The event id is invalid.')));
+  if ('GET' === $m && '/calendars/events' === $path) return array('code' => 200, 'body' => json_encode(array('events' => array_values($GLOBALS['HELD'] ?? array()))));
+  if ('DELETE' === $m && 0 === strpos($path, '/calendars/events/') && isset($GLOBALS['HELD'])) { unset($GLOBALS['HELD'][basename($path)]); }
   if ('POST' === $m && '/calendars/events/appointments' === $path && false !== strpos($body['startTime'] ?? '', 'T06:00')) return array('code' => 400, 'body' => json_encode(array('message' => 'The slot you have selected is no longer available.')));
   if ('POST' === $m && '/calendars/events/appointments' === $path) return array('code' => 201, 'body' => json_encode(array('id' => 'APPT' . $GLOBALS['NEXT']++)));
   if ('PUT' === $m && 0 === strpos($path, '/calendars/events/appointments/')) return $GLOBALS['FAIL_PUT'] ? array('code' => 422, 'body' => json_encode(array('message' => 'slot is not available'))) : array('code' => 200, 'body' => '{}');
@@ -135,7 +137,7 @@ check('2021-04-15' === $posts[0][4] && array($T, BFTD_Time::add_days($T, 60)) ==
 check(false !== strpos(implode(' ', $GLOBALS['AUDIT']), 'Sessions in GoHighLevel: 2 booked.'), 'and the history says so');
 
 $s = run();
-check(array() === $GLOBALS['CALLS'], 'a second sync with nothing changed sends nothing');
+check(array() === calls('POST') && array() === calls('PUT') && array() === calls('DELETE'), 'a second sync with nothing changed sends nothing (it only reads what GoHighLevel holds, 1.225.3)');
 
 /* ---- changes ---- */
 BFTD_Bookings::save_prefs(40, array('notify' => 7, 'location' => '12 Oak St', 'notes' => ''));
@@ -157,7 +159,7 @@ check(1 === count($puts) && array('appointmentStatus' => 'cancelled') === $puts[
 
 $GLOBALS['META'][40][BFTD_Bookings::MAP_KEY][$P15 . ' 16:00'] = array('id' => 'OLD', 'calendar' => 'CAL-L');
 $s = run();
-check(array() === $GLOBALS['CALLS'] && !isset($GLOBALS['META'][40][BFTD_Bookings::MAP_KEY][$P15 . ' 16:00']), 'one already past is let go, not cancelled after the fact');
+check(array() === calls('POST') && array() === calls('PUT') && array() === calls('DELETE') && !isset($GLOBALS['META'][40][BFTD_Bookings::MAP_KEY][$P15 . ' 16:00']), 'one already past is let go, not cancelled after the fact');
 
 BFTD_Bookings::save_prefs(40, array('notify' => 8, 'location' => '12 Oak St', 'notes' => ''));
 $s = run();
@@ -262,6 +264,22 @@ check('' === $s['error'] && 1 === $s['made'] && '' !== $new && $new !== $old, 'a
 $GLOBALS['GONE_PUT'] = false;
 check(BFTD_Bookings::gone(404, '') && BFTD_Bookings::gone(400, 'The event id is invalid.') && !BFTD_Bookings::gone(422, 'slot is not available'), 'only a missing appointment counts as gone');
 
+/* ---- what GoHighLevel already holds (1.225.3) ---- */
+$GLOBALS['META'][40][BFTD_Bookings::MAP_KEY] = array();
+$GLOBALS['OCC'] = array(occ($D8, '16:00'), occ($D15, '16:00'));
+$ev = function ($id, $date, $title = 'Reading session: Ana Lee', $contact = 'C-MUM', $cal = 'CAL-L') { return array('id' => $id, 'calendarId' => $cal, 'contactId' => $contact, 'title' => $title, 'startTime' => $date . 'T16:00:00-07:00', 'endTime' => $date . 'T16:50:00-07:00', 'appointmentStatus' => 'confirmed'); };
+$GLOBALS['HELD'] = array('X1' => $ev('X1', $D8), 'X2' => $ev('X2', $D8), 'OTHER' => $ev('OTHER', $D15, 'Staff meeting', ''));
+$s = run();
+$m40 = $GLOBALS['META'][40][BFTD_Bookings::MAP_KEY];
+check('X1' === ($m40[$D8 . ' 16:00']['id'] ?? '') && 1 === $s['adopted'], 'a session GoHighLevel already holds, booked by an earlier send, is kept as that session\'s, not booked again');
+check(1 === $s['removed'] && !isset($GLOBALS['HELD']['X2']) && 1 === count(calls('DELETE')), 'a second copy of it is removed');
+check(isset($GLOBALS['HELD']['OTHER']) && 1 === $s['made'] && 1 === count(calls('POST', '/calendars/events/appointments')), 'anything else on the calendar is left alone, and the session it does not hold is booked');
+check(false !== strpos(implode(' ', $GLOBALS['AUDIT']), '1 already there, kept, 1 duplicate removed'), 'and the history says so');
+$GLOBALS['HELD'] = array('X1' => $ev('X1', $D8));
+$s = run();
+check(0 === $s['adopted'] && 0 === $s['removed'] && array() === calls('DELETE'), 'the next send finds nothing to tidy');
+unset($GLOBALS['HELD']);
+
 /* ---- where it is wired ---- */
 $sc = file_get_contents(BFTD_PATH . 'includes/class-bftd-schedule.php');
 check(false !== strpos($sc, "do_action( 'bftd_schedule_changed', \$student_id );") && false !== strpos($sc, 'BFTD_Bookings::occ_mark( $student_id, $o )'), 'cancelling or moving a session sends it on, and the list shows it');
@@ -272,7 +290,7 @@ $sw = file_get_contents(BFTD_PATH . 'includes/class-bftd-send-window.php');
 check(false !== strpos($sw, "add_action( 'save_post', array( __CLASS__, 'on_save' ), 100, 2 );") && false === strpos($sw, "add_action( 'save_post_'"), 'a change is noted after the student\'s form is saved, so the choice just made is the one held (save_post_bftd_student runs before it)');
 check(false !== strpos($sw, "if ( ! \$post || BFTD_CPT::STUDENT !== \$post->post_type ) return;"), 'and only for students');
 check(false === strpos($bk, "add_action("), 'and nothing in the mirror sends by itself any more: only on confirm, in hours (1.200)');
-check(1 === preg_match_all("/request\\( 'DELETE'/", $bk) && false !== strpos($bk, 'public static function delete_quietly('), 'a session is only deleted from GoHighLevel when somebody deletes it; one dropped from the schedule is cancelled, so its history stays (1.201)');
+check(2 === preg_match_all("/request\\( 'DELETE'/", $bk) && false !== strpos($bk, 'public static function delete_quietly(') && false !== strpos($bk, 'if ( $id === $mine || isset( $known[ $id ] ) ) continue;'), 'a session is only deleted from GoHighLevel when somebody deletes it, or as an extra copy of one of ours (1.225.3); one dropped from the schedule is cancelled, so its history stays (1.201)');
 
 echo $fail ? "\nFAIL\n" : "\nPASS\n";
 exit($fail ? 1 : 0);
