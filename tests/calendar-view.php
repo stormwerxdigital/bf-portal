@@ -136,7 +136,7 @@ check(is_wp_error($r) && false !== strpos($r->get_error_message(), 'student') &&
 $r = BFTD_Calendar_View::change_ghl('G1', 'move', '2026-11-20', '13:30', 4);
 $put = calls('PUT');
 check(true === $r && 1 === count($put) && '2026-11-20T13:30:00-07:00' === $put[0][2]['startTime'] && '2026-11-20T14:30:00-07:00' === $put[0][2]['endTime'], 'a manager moves it, and it keeps its hour');
-check(false === $put[0][2]['ignoreFreeSlotValidation'] && 'CAL-L' === $put[0][2]['calendarId'], 'following GoHighLevel\'s availability, on its own calendar');
+check(true === $put[0][2]['ignoreFreeSlotValidation'] && true === $put[0][2]['ignoreDateRange'] && 'CAL-L' === $put[0][2]['calendarId'], 'whatever GoHighLevel\'s open hours say (Karl, 1.225.2), on its own calendar');
 check(1 === (int) get_option('bftd_cal_ghl_v') && false !== strpos(implode(' ', $GLOBALS['AUDIT']), 'was moved to 2026-11-20 13:30 from the calendar'), 'the calendar reads it fresh, and it is in the history');
 $GLOBALS['CALLS'] = array();
 $r = BFTD_Calendar_View::change_ghl('G1', 'cancel', '', '', 4);

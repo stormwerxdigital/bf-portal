@@ -211,6 +211,11 @@ class BFTD_Bookings {
 		return true;
 	}
 
+	/** GoHighLevel no longer has this appointment (1.225.2). */
+	public static function gone( $code, $err ) {
+		return 404 === (int) $code || (bool) preg_match( '/(event|appointment) id is invalid|not found|does not exist/i', (string) $err );
+	}
+
 	private static function body( $w, $notify = true ) {
 		$b = array(
 			'calendarId'               => $w['calendar'],
@@ -222,14 +227,15 @@ class BFTD_Bookings {
 			'appointmentStatus'        => 'confirmed',
 			'meetingLocationType'      => 'custom',
 			'address'                  => $w['address'],
-			// GoHighLevel's availability and booking rules decide (Karl, 1.192):
-			// a time outside the tutor's hours, or over the calendar's limits,
-			// is turned away there, and the session says why here. A student
-			// on a custom schedule is booked whatever GoHighLevel's hours say.
-			// The portal's own two rules (no two sessions at once, ten a day)
-			// apply either way, when the schedule is saved or a session moved.
-			'ignoreDateRange'          => ! empty( $w['custom'] ),
-			'ignoreFreeSlotValidation' => ! empty( $w['custom'] ),
+			// The portal decides (Karl, 1.225.2, after GoHighLevel turned away
+			// most of a tutor's confirmed sessions as "no longer available"):
+			// every session is booked whatever the calendar's open hours,
+			// booking window or slot interval say. The portal's own rules (no
+			// two sessions at once, ten a day, closed days) apply when the
+			// schedule is saved or a session moved. Until 1.225.2 GoHighLevel's
+			// rules decided (1.192), except for a custom schedule.
+			'ignoreDateRange'          => true,
+			'ignoreFreeSlotValidation' => true,
 			'toNotify'                 => (bool) $notify,
 		);
 		if ( '' !== $w['user'] ) $b['assignedUserId'] = $w['user'];
@@ -294,11 +300,17 @@ class BFTD_Bookings {
 			$had = $map[ $key ] ?? null;
 			if ( $had && self::same( $had, $w ) ) continue;
 			if ( $had && ! empty( $had['id'] ) ) {
-				list( , , $err ) = BFTD_GHL::request( 'PUT', '/calendars/events/appointments/' . rawurlencode( $had['id'] ), array(), self::body( $w ), self::VERSION );
-				if ( '' !== $err ) { $fail[] = $err; $state['waiting'][ $key ] = 'GoHighLevel would not move it: ' . $err; continue; }
-				$map[ $key ] = array_merge( $w, array( 'id' => $had['id'] ) );
-				$state['moved']++;
-			} else {
+				list( $code, , $err ) = BFTD_GHL::request( 'PUT', '/calendars/events/appointments/' . rawurlencode( $had['id'] ), array(), self::body( $w ), self::VERSION );
+				// Deleted in GoHighLevel since it was sent: book it afresh (1.225.2).
+				if ( '' !== $err && self::gone( $code, $err ) ) { unset( $map[ $key ] ); $had = null; }
+				elseif ( '' !== $err ) { $fail[] = $err; $state['waiting'][ $key ] = 'GoHighLevel would not move it: ' . $err; continue; }
+				else {
+					$map[ $key ] = array_merge( $w, array( 'id' => $had['id'] ) );
+					$state['moved']++;
+					continue;
+				}
+			}
+			{
 				list( , $data, $err ) = BFTD_GHL::request( 'POST', '/calendars/events/appointments', array(), self::body( $w, $key === $next ), self::VERSION );
 				$id = (string) ( $data['id'] ?? $data['appointment']['id'] ?? $data['event']['id'] ?? '' );
 				if ( '' !== $err || '' === $id ) {

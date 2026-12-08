@@ -389,8 +389,9 @@ class BFTD_Calendar_View {
 				'calendarId'               => $cal,
 				'startTime'                => BFTD_Bookings::iso( $date, $time ),
 				'endTime'                  => BFTD_Bookings::iso( $date, $time, $len ),
-				'ignoreDateRange'          => false,
-				'ignoreFreeSlotValidation' => false,
+				// The portal decides, not GoHighLevel's open hours (Karl, 1.225.2).
+				'ignoreDateRange'          => true,
+				'ignoreFreeSlotValidation' => true,
 				'toNotify'                 => true,
 			);
 			$say = 'moved to ' . $date . ' ' . $time;

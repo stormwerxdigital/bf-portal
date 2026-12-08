@@ -31,6 +31,11 @@ function wp_next_scheduled($h, $a = array()) { return false; }
 function wp_schedule_single_event($t, $h, $a = array()) { $GLOBALS['EVENTS'][] = array($t, $h); return true; }
 function wp_is_post_revision($id) { return false; } function wp_is_post_autosave($id) { return false; }
 function add_action(...$a) {}
+$GLOBALS['TRANS'] = array();
+if (!function_exists('get_transient')) { function get_transient($k) { return $GLOBALS['TRANS'][$k] ?? false; } }
+if (!function_exists('set_transient')) { function set_transient($k, $v, $t = 0) { $GLOBALS['TRANS'][$k] = $v; return true; } }
+if (!function_exists('delete_transient')) { function delete_transient($k) { unset($GLOBALS['TRANS'][$k]); return true; } }
+if (!defined('MINUTE_IN_SECONDS')) define('MINUTE_IN_SECONDS', 60);
 function get_posts($a) { return array(40, 41, 42); }
 if (!function_exists('apply_filters')) { function apply_filters($h, $v) { return $v; } }
 $GLOBALS['MANAGERS'] = array(4);
@@ -45,7 +50,7 @@ class BFTD_Bookings {
   const MAP_KEY = '_m';
   public static function offset_on($d) { return -420; }
   public static function prefs($s) { return array('notify' => $GLOBALS['INPLAY'][$s] ? 7 : 0); }
-  public static function sync_student($s) { $GLOBALS['SYNCED'][] = (int) $s; return array('error' => ''); }
+  public static function sync_student($s) { $GLOBALS['SYNCED'][] = (int) $s; return array('error' => $GLOBALS['SYNC_ERR'][$s] ?? ''); }
 }
 class BFTD_GHL { const CRON = 'bftd_ghl_hourly'; public static function configured() { return true; } }
 require BFTD_PATH . 'includes/class-bftd-send-window.php';
@@ -158,5 +163,18 @@ check(isset($rule[0]) && false === strpos($rule[0], 'position:fixed') && false =
 check(false !== strpos(file_get_contents(BFTD_PATH . 'includes/class-bftd-bookings.php'), 'Open the Calendar to confirm'), 'a student with changes waiting says to confirm them on the Calendar');
 check(false !== strpos(file_get_contents(BFTD_PATH . 'assets/js/bftd-calendar.js'), "document.dispatchEvent( new Event( 'bftd:schedule-changed' ) )") && false !== strpos(file_get_contents(BFTD_PATH . 'assets/js/bftd-admin.js'), "document.dispatchEvent( new Event( 'bftd:schedule-changed' ) )"), 'a change on the calendar or the student\'s list brings the banner up at once');
 
+/* ---- one send at a time, and saying what GoHighLevel refused (1.225.2) ---- */
+$GLOBALS['SYNCED'] = array();
+$GLOBALS['INPUT'][40] = 'a4'; $W::note_change(40);
+$GLOBALS['TRANS'][$W::LOCK] = time();
+list($what) = $W::confirm(6, false, $lunch);
+check('busy' === $what && array() === $GLOBALS['SYNCED'] && isset($W::pending()[40]), 'a second confirm while a send is still going sends nothing twice, and the change stays waiting');
+unset($GLOBALS['TRANS'][$W::LOCK]);
+$GLOBALS['SYNC_ERR'][40] = 'GoHighLevel did not take 3 of the changes: Too Many Requests';
+list($what) = $W::confirm(6, false, $lunch);
+check('sent' === $what && 1 === $W::$failed && !isset($GLOBALS['TRANS'][$W::LOCK]), 'once it is free it sends, counts the students GoHighLevel did not fully take, and lets go');
+$GLOBALS['SYNC_ERR'] = array();
+$swsrc = file_get_contents(BFTD_PATH . 'includes/class-bftd-send-window.php');
+check(false !== strpos($swsrc, "GoHighLevel did not take every session for ' . self::\$failed . ' of them; the Activity Log says why.") && false !== strpos($swsrc, "'Another send to GoHighLevel is still going."), 'and the confirm says so, instead of only "Sent"');
 echo $fail ? "\nFAIL\n" : "\nPASS\n";
 exit($fail ? 1 : 0);

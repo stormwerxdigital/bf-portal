@@ -22,6 +22,8 @@ function wp_remote_request($url, $args) {
   $m = $args['method']; $path = parse_url($url, PHP_URL_PATH); parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
   $body = isset($args['body']) ? json_decode($args['body'], true) : null;
   $GLOBALS['CALLS'][] = array($m, $path, $body, $q, $args['headers']['Version']);
+  if (!empty($GLOBALS['BUSY'])) { $GLOBALS['BUSY']--; return array('code' => 429, 'body' => json_encode(array('message' => 'Too Many Requests'))); }
+  if ('PUT' === $m && !empty($GLOBALS['GONE_PUT'])) return array('code' => 400, 'body' => json_encode(array('message' => 'The event id is invalid.')));
   if ('POST' === $m && '/calendars/events/appointments' === $path && false !== strpos($body['startTime'] ?? '', 'T06:00')) return array('code' => 400, 'body' => json_encode(array('message' => 'The slot you have selected is no longer available.')));
   if ('POST' === $m && '/calendars/events/appointments' === $path) return array('code' => 201, 'body' => json_encode(array('id' => 'APPT' . $GLOBALS['NEXT']++)));
   if ('PUT' === $m && 0 === strpos($path, '/calendars/events/appointments/')) return $GLOBALS['FAIL_PUT'] ? array('code' => 422, 'body' => json_encode(array('message' => 'slot is not available'))) : array('code' => 200, 'body' => '{}');
@@ -127,7 +129,7 @@ check('CAL-L' === $b['calendarId'] && 'C-MUM' === $b['contactId'] && 'U-L' === $
 check($D1 . 'T16:00:00-07:00' === $b['startTime'] && $D1 . 'T16:50:00-07:00' === $b['endTime'], 'at the session\'s time, our offset written out');
 check('Reading session: Ana Lee' === $b['title'] && 'https://meet.example.test/ana' === $b['address'] && 'confirmed' === $b['appointmentStatus'], 'with the student\'s name, and the joining link when no place is typed');
 check(true === $b['toNotify'], 'GoHighLevel tells the contact about the next session');
-check(false === $b['ignoreFreeSlotValidation'] && false === $b['ignoreDateRange'], 'and GoHighLevel\'s availability and booking rules decide whether the time can be booked (1.192)');
+check(true === $b['ignoreFreeSlotValidation'] && true === $b['ignoreDateRange'], 'booked whatever GoHighLevel\'s open hours, booking window or slots say: the portal decides (Karl, 1.225.2)');
 check(false === $posts[1][2]['toNotify'], 'the sessions after it are booked quietly, so turning reminders on is one confirmation, not one per session (1.191)');
 check('2021-04-15' === $posts[0][4] && array($T, BFTD_Time::add_days($T, 60)) === $GLOBALS['OCC_RANGE'], 'sixty days ahead, with the calendar API\'s version');
 check(false !== strpos(implode(' ', $GLOBALS['AUDIT']), 'Sessions in GoHighLevel: 2 booked.'), 'and the history says so');
@@ -237,6 +239,28 @@ $GLOBALS['STATUS'][40] = 'trash';
 $s = run();
 check(1 === count(calls('PUT')) && 'cancelled' === calls('PUT')[0][2]['appointmentStatus'] && array() === $GLOBALS['META'][40][BFTD_Bookings::MAP_KEY], 'a student in the trash has their sessions ahead cancelled in GoHighLevel when the change is sent (1.200)');
 $GLOBALS['STATUS'][40] = 'publish';
+
+/* ---- GoHighLevel's limit, and appointments deleted there (1.225.2) ---- */
+$GLOBALS['WAITS'] = array(); BFTD_GHL::$pause = function ($s) { $GLOBALS['WAITS'][] = $s; };
+$GLOBALS['META'][40][BFTD_Bookings::MAP_KEY] = array();
+$GLOBALS['OCC'] = array(occ($D8, '16:00'));
+$GLOBALS['BUSY'] = 2;
+$s = run();
+check('' === $s['error'] && 1 === $s['made'] && 3 === count(calls('POST', '/calendars/events/appointments')) && 2 === count($GLOBALS['WAITS']), 'too many requests: it waits and tries again, and the session is booked');
+$GLOBALS['BUSY'] = 9; $GLOBALS['WAITS'] = array();
+$GLOBALS['OCC'] = array(occ($D8, '16:00'), occ($D15, '16:00'));
+$s = run();
+check(false !== strpos($s['error'], 'Too Many Requests') && 4 === count($GLOBALS['WAITS']), 'and gives up after four tries, saying why, so the next send tries again');
+$GLOBALS['BUSY'] = 0;
+run();
+$old = $GLOBALS['META'][40][BFTD_Bookings::MAP_KEY][$D8 . ' 16:00']['id'];
+$GLOBALS['OCC'] = array(occ($D8, '17:00', 'booked', 5, 50, $D8 . ' 16:00'), occ($D15, '16:00'));
+$GLOBALS['GONE_PUT'] = true;
+$s = run();
+$new = $GLOBALS['META'][40][BFTD_Bookings::MAP_KEY][$D8 . ' 17:00']['id'] ?? '';
+check('' === $s['error'] && 1 === $s['made'] && '' !== $new && $new !== $old, 'an appointment deleted in GoHighLevel since it was sent is booked again, not left failing ("The event id is invalid")');
+$GLOBALS['GONE_PUT'] = false;
+check(BFTD_Bookings::gone(404, '') && BFTD_Bookings::gone(400, 'The event id is invalid.') && !BFTD_Bookings::gone(422, 'slot is not available'), 'only a missing appointment counts as gone');
 
 /* ---- where it is wired ---- */
 $sc = file_get_contents(BFTD_PATH . 'includes/class-bftd-schedule.php');

@@ -173,17 +173,30 @@ class BFTD_Send_Window {
 	/* ------------------------------------------------------------------ */
 
 	/** Send these students' schedules to GoHighLevel now. */
+	/** Students whose last send GoHighLevel did not fully take (1.225.2). */
+	public static $failed = 0;
+
+	const LOCK = 'bftd_ghl_sending';
+
 	public static function send_now( $sids, $by = 0 ) {
+		self::$failed = 0;
+		// One send at a time: a second confirm while the first is still going
+		// would book everything twice and trip GoHighLevel's limit (1.225.2).
+		if ( get_transient( self::LOCK ) ) return false;
+		set_transient( self::LOCK, time(), 10 * MINUTE_IN_SECONDS );
+		if ( function_exists( 'set_time_limit' ) ) @set_time_limit( 600 );
 		$p    = self::pending();
 		$sent = array();
 		foreach ( $sids as $sid ) {
 			$sid   = (int) $sid;
 			$state = BFTD_Bookings::sync_student( $sid );
+			if ( '' !== $state['error'] && 0 === strpos( $state['error'], 'GoHighLevel did not take' ) ) self::$failed++;
 			update_post_meta( $sid, self::SENT_KEY, self::inputs( $sid ) );
 			unset( $p[ $sid ] );
 			$sent[] = (string) get_post_field( 'post_title', $sid ) . ( '' !== $state['error'] ? ' (' . $state['error'] . ')' : '' );
 		}
 		self::save_pending( $p );
+		delete_transient( self::LOCK );
 		if ( $sent ) {
 			BFTD_Audit::log( 'schedule_sent', array( 'summary' => 'Schedule changes sent to GoHighLevel' . ( $by ? ' by ' . self::name( $by ) : '' ) . ': ' . implode( '; ', $sent ) . '.' ) );
 		}
@@ -202,7 +215,7 @@ class BFTD_Send_Window {
 		// Sending outside the hours is for administrators only (Karl, 1.206.3).
 		$override = $override && BFTD_Roles::is_administrator( $uid );
 		if ( $override || self::in_hours( $now ) ) {
-			self::send_now( array_keys( $mine ), $uid );
+			if ( false === self::send_now( array_keys( $mine ), $uid ) ) return array( 'busy', 0, count( $mine ) );
 			return array( 'sent', 0, count( $mine ) );
 		}
 		$at = self::next_open( $now );
@@ -361,8 +374,10 @@ class BFTD_Send_Window {
 		$uid = get_current_user_id();
 		if ( ! BFTD_Roles::is_staff( $uid ) ) wp_die( 'Not for this account.', 403 );
 		list( $what, $at, $n ) = self::confirm( $uid, ! empty( $_POST['override'] ) );
-		$msg = 'sent' === $what ? 'Sent to GoHighLevel: ' . $n . ' ' . ( 1 === $n ? 'student' : 'students' ) . '.'
-			: ( 'queued' === $what ? 'Confirmed. ' . $n . ' ' . ( 1 === $n ? 'student\'s changes' : 'students\' changes' ) . ' will be sent at ' . self::when( $at ) . '.' : 'Nothing was waiting to be sent.' );
+		$msg = 'busy' === $what ? 'Another send to GoHighLevel is still going. It takes a minute or two; the changes left over will show here again if they need confirming.'
+			: ( 'sent' === $what ? 'Sent to GoHighLevel: ' . $n . ' ' . ( 1 === $n ? 'student' : 'students' ) . '.'
+				. ( self::$failed ? ' GoHighLevel did not take every session for ' . self::$failed . ' of them; the Activity Log says why.' : '' )
+			: ( 'queued' === $what ? 'Confirmed. ' . $n . ' ' . ( 1 === $n ? 'student\'s changes' : 'students\' changes' ) . ' will be sent at ' . self::when( $at ) . '.' : 'Nothing was waiting to be sent.' ) );
 		set_transient( 'bftd_sw_flash_' . $uid, $msg, 60 );
 		wp_safe_redirect( wp_get_referer() ? wp_get_referer() : admin_url( 'admin.php?page=' . BFTD_Admin::MENU_SLUG ) );
 		exit;

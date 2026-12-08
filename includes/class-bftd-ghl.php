@@ -111,6 +111,13 @@ class BFTD_GHL {
 	 * One request. Returns array( code, data, error ). The token goes in a
 	 * header and nowhere else.
 	 */
+	/** Waiting between tries; a test replaces it so the suite does not sleep. */
+	public static $pause = null;
+	private static function pause( $seconds ) {
+		if ( is_callable( self::$pause ) ) { call_user_func( self::$pause, $seconds ); return; }
+		sleep( (int) $seconds );
+	}
+
 	public static function request( $method, $path, $query = array(), $body = null, $version = 'v3' ) {
 		$url = self::BASE . $path;
 		if ( $query ) $url .= ( false === strpos( $url, '?' ) ? '?' : '&' ) . http_build_query( $query );
@@ -129,8 +136,17 @@ class BFTD_GHL {
 			$args['body'] = wp_json_encode( $body );
 		}
 
-		$res = wp_remote_request( $url, $args );
-		if ( is_wp_error( $res ) ) return array( 0, null, $res->get_error_message() );
+		// GoHighLevel allows about a hundred requests every ten seconds. A
+		// tutor's schedule is many more, so when it says too many, wait as
+		// long as it asks (or a second or two) and try again, up to four
+		// times (1.225.2: Laurel's confirm lost appointments to this).
+		for ( $try = 0; ; $try++ ) {
+			$res = wp_remote_request( $url, $args );
+			if ( is_wp_error( $res ) ) return array( 0, null, $res->get_error_message() );
+			if ( 429 !== (int) wp_remote_retrieve_response_code( $res ) || $try >= 4 ) break;
+			$wait = function_exists( 'wp_remote_retrieve_header' ) ? (int) wp_remote_retrieve_header( $res, 'retry-after' ) : 0;
+			self::pause( max( 1, min( 10, $wait ? $wait : 1 + $try ) ) );
+		}
 
 		$code = (int) wp_remote_retrieve_response_code( $res );
 		$data = json_decode( (string) wp_remote_retrieve_body( $res ), true );
