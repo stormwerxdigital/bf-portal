@@ -211,6 +211,8 @@
 .bf-privacy-link{margin:24px 0 8px;text-align:center;font-size:13px}
 .bf-privacy-link a{color:#5F5769}
 .bf-logo{max-height:46px;max-width:190px;width:auto;height:auto;display:block;object-fit:contain}
+/* Signed out: the logo centred above the sign-in line (1.227.5). */
+.bf-signin .bf-signin-logo{max-height:96px;max-width:260px;margin:0 auto 22px}
 
 /* ==========================================================================
    Priority items and For review

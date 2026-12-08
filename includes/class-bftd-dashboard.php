@@ -133,9 +133,20 @@ class BFTD_Dashboard {
 	/* Rendering                                                           */
 	/* ------------------------------------------------------------------ */
 
+	/**
+	 * What somebody not signed in sees: the practice's logo (Settings,
+	 * Brand, the portal logo, which stays public), then the way in. With no
+	 * logo set, just the way in, as before (Karl, 1.227.5).
+	 */
+	public static function signed_out() {
+		$logo = class_exists( 'BFTD_Brand' ) ? BFTD_Brand::logo_url() : '';
+		$mark = $logo ? '<img class="bf-logo bf-signin-logo" src="' . esc_url( $logo ) . '" alt="Brilliant Futures Tutoring">' : '';
+		return '<div class="bf-portal bf-signin">' . $mark . '<p>Please sign in to see your portal.</p><p><a class="bf-btn" href="' . esc_url( wp_login_url( self::url() ) ) . '">Sign in</a></p></div>';
+	}
+
 	public static function render() {
 		if ( ! is_user_logged_in() ) {
-			return '<div class="bf-portal bf-signin"><p>Please sign in to see your portal.</p><p><a class="bf-btn" href="' . esc_url( wp_login_url( self::url() ) ) . '">Sign in</a></p></div>';
+			return self::signed_out();
 		}
 
 		$user_id = get_current_user_id();
