@@ -3,7 +3,7 @@
 The parent portal and the tutor back end for bftutoring.com. Built on the
 Stormwerx Client Dashboard architecture, adapted to a tutoring practice.
 
-Version 1.226.8 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
+Version 1.226.9 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
 
 Source of truth: <https://github.com/stormwerxdigital/bf-portal>, branch `main`.
 The plugin header carries `GitHub Plugin URI` and `Primary Branch`, so Git
@@ -774,6 +774,37 @@ lists show. Without `--move` it counts those too.
   turns the old behaviour back on.
 - Tutors' media window lists only their own uploads; filter
   `bftd_media_own_only` (return false to share).
+- Deleting the plugin always removes the CRM key, its hint and the addresses
+  it was used from, the sign-in counters and the scheduled jobs (1.226.9).
+  Records, messages and the log go only with the box ticked. Each site of a
+  network is done.
+- Tools > Privacy > Policy Guide carries suggested wording for the portal.
+
+### Scripts and bots (1.226.9)
+
+`BFTD_Hardening`. Each item has a filter to change it.
+
+- A failed sign in says the same thing whatever was wrong, so it cannot tell
+  a script which addresses have accounts.
+- Five wrong tries on one account, or twenty from one address, in 15 minutes
+  and sign in is refused (same message) until the 15 minutes are up.
+  `bftd_login_account_tries`, `bftd_login_ip_tries`, `bftd_login_window`.
+- Lost password always shows "check your email". No email for an address
+  with no account, and at most three a day per account and ten an hour per
+  address. `bftd_reset_account_limit`, `bftd_reset_ip_limit`.
+- The counters are rows named `bftd_rl_*` in the options table, written in
+  one statement so simultaneous requests cannot slip past, and removed by
+  the daily job once their window has closed.
+- Failed sign ins in the activity log are one row per account per ten
+  minutes, with a count, and one for all addresses with no account.
+- XML-RPC is off and pingbacks are gone. `bftd_xmlrpc_enabled`.
+- Comments and pings are closed on every post type (site settings are left
+  as they are; the portal's conversations do not use the comment form).
+  `bftd_allow_comments`, `bftd_allow_pings`.
+- The portal page is sent with `X-Frame-Options: SAMEORIGIN`,
+  `frame-ancestors 'self'`, `Referrer-Policy: strict-origin-when-cross-origin`
+  and `nosniff`, and is never cached for a signed-in account.
+  `bftd_portal_headers`.
 
 ## Extending
 

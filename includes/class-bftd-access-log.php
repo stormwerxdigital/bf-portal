@@ -108,9 +108,32 @@ class BFTD_Access_Log {
 		if ( ! class_exists( 'BFTD_Audit' ) ) return;
 		$user = get_user_by( 'login', $username );
 		if ( ! $user ) $user = get_user_by( 'email', $username );
+		$actor = $user ? (int) $user->ID : 0;
+
+		// One row per account per ten minutes, with a count, and one for all
+		// the addresses with no account (1.226.9). A script guessing at a
+		// family's password wrote a row a guess, burying their real activity.
+		$n = class_exists( 'BFTD_Hardening' ) ? BFTD_Hardening::hit( 'logfail|' . $actor, self::FAIL_EVERY ) : 1;
+		if ( $n > 1 && self::count_failures( $actor, $n ) ) return;
+
 		BFTD_Audit::log( 'login_failed', array(
-			'actor_id' => $user ? $user->ID : 0,
+			'actor_id' => $actor,
 			'summary'  => $user ? 'A sign in attempt for this account did not succeed.' : 'A sign in attempt used an address with no account.',
+		) );
+	}
+
+	/** Failed sign ins are grouped into one row per this many seconds (1.226.9). */
+	const FAIL_EVERY = 600;
+
+	/** Say on the window's row how many there have been. False when it is not there to update. */
+	private static function count_failures( $actor, $n ) {
+		global $wpdb;
+		$who = $actor ? 'this account' : 'addresses with no account';
+		return (bool) $wpdb->query( $wpdb->prepare(
+			'UPDATE ' . BFTD_Audit::table_name() . " SET summary = %s WHERE event_type = 'login_failed' AND " . ( $actor ? 'actor_id = %d' : 'actor_id IS NULL AND 0 = %d' ) . ' AND created_at >= %s ORDER BY id DESC LIMIT 1',
+			sprintf( '%d sign in attempts for %s did not succeed within ten minutes.', (int) $n, $who ),
+			(int) $actor,
+			BFTD_Time::format( 'Y-m-d H:i:s', time() - self::FAIL_EVERY )
 		) );
 	}
 

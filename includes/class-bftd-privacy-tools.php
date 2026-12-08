@@ -31,6 +31,7 @@ class BFTD_Privacy_Tools {
 
 		add_filter( 'wp_privacy_personal_data_exporters', array( __CLASS__, 'register_exporter' ) );
 		add_filter( 'wp_privacy_personal_data_erasers', array( __CLASS__, 'register_eraser' ) );
+		add_action( 'admin_init', array( __CLASS__, 'policy_content' ) );
 
 		// Account listing for visitors who are not signed in.
 		add_action( 'template_redirect', array( __CLASS__, 'block_author_pages' ), 1 );
@@ -80,7 +81,36 @@ class BFTD_Privacy_Tools {
 			$gone += $n;
 			if ( $n < 5000 ) break;
 		}
+		// Sign-in and reset counters whose window has closed (1.226.9).
+		if ( class_exists( 'BFTD_Hardening' ) ) BFTD_Hardening::prune( $now );
 		return $gone;
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Policy guide                                                        */
+	/* ------------------------------------------------------------------ */
+
+	/**
+	 * Suggested wording for the site's privacy policy, under Tools > Privacy
+	 * > Policy Guide (1.226.9). The policy page the plugin drafts once
+	 * (BFTD_Privacy) is the practice's to edit; this keeps what the portal
+	 * actually stores next to it, so the two can be checked against each other.
+	 */
+	public static function policy_content() {
+		if ( ! function_exists( 'wp_add_privacy_policy_content' ) ) return;
+		wp_add_privacy_policy_content( __( 'Brilliant Futures portal', 'bftd' ), self::policy_text() );
+	}
+
+	public static function policy_text() {
+		$p = array(
+			__( 'The portal holds information about children: their name, school and grade, reading and spelling assessments, progress reports, session notes and recordings, and the work samples and messages their family and tutors exchange about them. It also holds the family members\' and staff accounts: name, email address, phone number, and which children each account may see.', 'bftd' ),
+			__( 'Who sees what: a family account sees only the children linked to it. A tutor sees the students they teach. Managers and administrators of the practice see every record. Nothing in the portal is public; message files are stored outside the public uploads folder and opened through a short-lived link that checks access every time.', 'bftd' ),
+			__( 'Activity log: the portal records who viewed or changed a record, sent or read a message, and when, with the IP address it came from. Sign-ins, sign-outs and failed sign-ins are recorded with the IP address and kept 180 days. The rest of the log is kept two years.', 'bftd' ),
+			__( 'Retention: a child\'s records and reports are kept while they are tutored and for two years after their last session, then deleted or stripped of anything that identifies the child. Session recordings are deleted 30 days after the session. Billing records are kept six years, as Canadian tax law requires.', 'bftd' ),
+			__( 'Shared with: GoHighLevel (client records, messages, appointments and invoices), Dropbox (session recordings) and the site\'s host. Email notifications go through the site\'s mail service. Nothing is sold or used for advertising.', 'bftd' ),
+			__( 'Your rights: a parent or guardian can ask for a copy of the information held about them and their child, or for it to be corrected or removed, through the practice. The site\'s Export and Erase Personal Data tools include the portal; a message\'s words are kept as part of the child\'s record, with the sender\'s name, email and IP address removed.', 'bftd' ),
+		);
+		return '<p>' . implode( '</p><p>', array_map( 'esc_html', $p ) ) . '</p>';
 	}
 
 	/* ------------------------------------------------------------------ */
