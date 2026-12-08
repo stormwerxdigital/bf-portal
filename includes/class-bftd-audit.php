@@ -104,6 +104,8 @@ class BFTD_Audit {
 			'2fa_backup_used'      => array( self::CAT_ACCESS,  'Signed in with a backup code' ),
 			'2fa_failed'           => array( self::CAT_ACCESS,  'Wrong sign-in codes' ),
 			'2fa_reset'            => array( self::CAT_ACCESS,  'Two-step sign-in reset' ),
+			'2fa_sso_on'           => array( self::CAT_ACCESS,  'Marked SSO-only' ),           // (1.227.4)
+			'2fa_sso_off'          => array( self::CAT_ACCESS,  'SSO-only cleared' ),
 			// admin
 			'template_updated'     => array( self::CAT_ADMIN,   'Email template edited' ),
 			'template_restored'    => array( self::CAT_ADMIN,   'Email template restored to default' ),

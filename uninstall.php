@@ -86,8 +86,9 @@ if ( is_multisite() ) {
 
 // Two-step sign-in's keys, backup codes, trusted browsers and waiting codes
 // go either way (1.227.0): secrets left by a deleted plugin help nobody.
+// So does the SSO-only mark (1.227.4).
 global $wpdb;
-$wpdb->query( "DELETE FROM {$wpdb->usermeta} WHERE meta_key LIKE '\\_bftd\\_2fa\\_%'" );
+$wpdb->query( "DELETE FROM {$wpdb->usermeta} WHERE meta_key LIKE '\\_bftd\\_2fa\\_%' OR meta_key = '_bftd_sso_only'" );
 
 if ( $bftd_wipe_users ) {
 	$wpdb->query( "DELETE FROM {$wpdb->usermeta} WHERE meta_key LIKE 'bftd\\_%' OR meta_key LIKE '\\_bftd\\_%'" );

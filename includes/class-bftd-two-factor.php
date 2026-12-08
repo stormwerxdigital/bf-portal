@@ -36,6 +36,19 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  * define( 'BFTD_2FA_OFF', true ); in wp-config.php switches the second step
  * off for everybody, while a lost phone or a mail outage is sorted out. A
  * notice says so in wp-admin for as long as it is there.
+ *
+ * SSO-only accounts (1.227.4). Stormwerx signs in to every site through
+ * GridPane's one-click wp-admin login: GridPane's must-use plugin (the
+ * WP-CLI login server) checks its own magic link and sets the sign-in cookie
+ * itself, never through wp_signon or the password. The account it signs in
+ * as can be marked SSO-only (by an administrator, on the profile; or
+ * BFTD_SSO_ONLY_USERS in wp-config.php; or the bftd_sso_only filter). For
+ * that account two-step sign-in does not apply at all, and its password is
+ * refused everywhere a password is checked (the authenticate filter, so
+ * wp-login.php, XML-RPC and any wp_signon), with the one generic message and
+ * counted like a wrong password; lost password behaves as for an unknown
+ * account. A cookie session works as normal. define( 'BFTD_SSO_ONLY_OFF',
+ * true ) ignores every mark; BFTD_2FA_OFF does not.
  */
 class BFTD_Two_Factor {
 
@@ -49,10 +62,12 @@ class BFTD_Two_Factor {
 	const M_LOGIN   = '_bftd_2fa_login';        // sign ins waiting for their second step
 	const M_TRUSTED = '_bftd_2fa_trusted';      // trusted browsers: hash, expiry, hint, date
 	const M_TRUST_V = '_bftd_2fa_trust_v';      // bumped to end every trusted browser
+	const M_SSO     = '_bftd_sso_only';         // '1': signs in only through GridPane SSO (1.227.4)
 
 	const ACTION       = 'bftd_2fa';            // wp-login.php?action=bftd_2fa: the code screen
 	const SETUP_ACTION = 'bftd_2fa_setup';      // wp-login.php?action=bftd_2fa_setup: the app
 	const RESET_ACTION = 'bftd_2fa_reset';
+	const SSO_FIELD    = 'bftd_sso_only';       // the profile checkbox, and its nonce action (1.227.4)
 
 	const CODE_TTL      = 600;   // an emailed code, and a sign-in token, last ten minutes
 	const LOGIN_MAX_AGE = 1800;  // and a sign in waiting for its code, half an hour at most
@@ -72,6 +87,8 @@ class BFTD_Two_Factor {
 	private static $tokens = array();
 	/** needs_setup() per user, for one request. */
 	private static $need = array();
+	/** The account an application password was accepted for on this request (1.227.4). */
+	private static $app_pw = 0;
 
 	public static function init() {
 		// The sign in itself.
@@ -100,6 +117,16 @@ class BFTD_Two_Factor {
 		add_filter( 'user_row_actions', array( __CLASS__, 'row_action' ), 10, 2 );
 		add_action( 'admin_post_' . self::RESET_ACTION, array( __CLASS__, 'handle_reset' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'notices' ) );
+
+		// SSO-only accounts (1.227.4): the password is refused in the password
+		// paths only. A cookie GridPane's login server sets is never touched.
+		add_filter( 'authenticate', array( __CLASS__, 'refuse_sso_password' ), 50, 3 );
+		add_action( 'application_password_did_authenticate', array( __CLASS__, 'app_password_used' ), 10, 1 );
+		add_filter( 'allow_password_reset', array( __CLASS__, 'sso_no_reset' ), 10, 2 );
+		add_filter( 'password_needs_rehash', array( __CLASS__, 'sso_no_rehash' ), 10, 3 );
+		add_action( 'personal_options_update', array( __CLASS__, 'save_sso' ) );
+		add_action( 'edit_user_profile_update', array( __CLASS__, 'save_sso' ) );
+		add_filter( 'manage_users_custom_column', array( __CLASS__, 'users_column' ), 11, 3 );
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -115,6 +142,8 @@ class BFTD_Two_Factor {
 	public static function required( $user ) {
 		$user = $user instanceof WP_User ? $user : get_userdata( (int) $user );
 		if ( ! $user || ! $user->ID ) return false;
+		// An SSO-only account has no password sign in to add a step to (1.227.4).
+		if ( self::sso_only( $user ) ) return false;
 		return (bool) apply_filters( 'bftd_2fa_required', true, $user );
 	}
 
@@ -143,6 +172,140 @@ class BFTD_Two_Factor {
 		if ( isset( self::$need[ $user_id ] ) ) return self::$need[ $user_id ];
 		// A key that no longer opens (the salts were changed) counts as none.
 		return self::$need[ $user_id ] = self::app_required( $user_id ) && '' === self::secret( $user_id ) && self::required( $user_id );
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* SSO-only accounts (1.227.4)                                         */
+	/* ------------------------------------------------------------------ */
+
+	/** The escape hatch: define( 'BFTD_SSO_ONLY_OFF', true ) ignores every SSO-only mark. */
+	public static function sso_off() {
+		return defined( 'BFTD_SSO_ONLY_OFF' ) && BFTD_SSO_ONLY_OFF;
+	}
+
+	/**
+	 * Does this account sign in only through GridPane's SSO? Marked on the
+	 * profile, or listed in BFTD_SSO_ONLY_USERS (logins or IDs, comma
+	 * separated), then the bftd_sso_only filter. Never while BFTD_SSO_ONLY_OFF.
+	 */
+	public static function sso_only( $user ) {
+		$user_id = $user instanceof WP_User ? (int) $user->ID : (int) $user;
+		if ( ! $user_id || self::sso_off() ) return false;
+		$on = self::sso_marked( $user_id ) || self::sso_listed( $user_id );
+		return (bool) apply_filters( 'bftd_sso_only', $on, $user_id );
+	}
+
+	/** Ticked on the profile. */
+	public static function sso_marked( $user_id ) {
+		return '1' === (string) get_user_meta( (int) $user_id, self::M_SSO, true );
+	}
+
+	/** Named in BFTD_SSO_ONLY_USERS in wp-config.php. */
+	public static function sso_listed( $user_id ) {
+		if ( ! defined( 'BFTD_SSO_ONLY_USERS' ) ) return false;
+		$list = array_filter( array_map( 'trim', explode( ',', strtolower( (string) BFTD_SSO_ONLY_USERS ) ) ), 'strlen' );
+		if ( ! $list ) return false;
+		if ( in_array( (string) (int) $user_id, $list, true ) ) return true;
+		$u = get_userdata( (int) $user_id );
+		return $u && in_array( strtolower( $u->user_login ), $list, true );
+	}
+
+	/**
+	 * authenticate, after core's password checks (20) and before the
+	 * throttles turn every failure into one message (99): a right password
+	 * for an SSO-only account is a failed sign in, the same as a wrong one,
+	 * so wp_login_failed counts it. No password (a cookie), or an application
+	 * password core has just accepted, is left alone.
+	 */
+	public static function refuse_sso_password( $user, $username = '', $password = '' ) {
+		if ( ! $user instanceof WP_User || '' === (string) $password ) return $user;
+		if ( self::$app_pw && self::$app_pw === (int) $user->ID ) return $user;
+		if ( ! self::sso_only( $user ) ) return $user;
+		return new WP_Error( 'incorrect_password', __( BFTD_Hardening::LOGIN_FAILED, 'bftd' ) );
+	}
+
+	/** Core accepted an application password: their own policy decides, not this. */
+	public static function app_password_used( $user ) {
+		if ( $user instanceof WP_User ) self::$app_pw = (int) $user->ID;
+	}
+
+	/** No reset key is ever made for an SSO-only account (the lost password form never gets this far; BFTD_Hardening answers first). */
+	public static function sso_no_reset( $allow, $user_id = 0 ) {
+		return $allow && self::sso_only( (int) $user_id ) ? false : $allow;
+	}
+
+	/**
+	 * Core rehashes a right password inside its own check (priority 20),
+	 * before the refusal above. For an SSO-only account that would change the
+	 * stored hash on a refused sign in, and with it end GridPane's cookie
+	 * session; so its hash is left as it is.
+	 */
+	public static function sso_no_rehash( $needs, $hash = '', $user_id = 0 ) {
+		return $needs && $user_id && self::sso_only( (int) $user_id ) ? false : $needs;
+	}
+
+	/** Only a full administrator marks or clears SSO-only: manage_options and the administrator role. */
+	public static function may_mark_sso( $user_id ) {
+		$me = wp_get_current_user();
+		if ( ! $me || ! $me->ID || ! get_userdata( (int) $user_id ) ) return false;
+		return current_user_can( 'manage_options' ) && in_array( 'administrator', (array) $me->roles, true ) && current_user_can( 'edit_user', (int) $user_id );
+	}
+
+	/**
+	 * Mark or clear. Marking ends every trusted browser and every waiting
+	 * sign in, emailed code and half-made app for the account; the app, if
+	 * there is one, stays for the day the mark is cleared. Logged either way.
+	 */
+	public static function set_sso( $user_id, $on, $actor = null ) {
+		$user_id = (int) $user_id;
+		$on      = (bool) $on;
+		if ( ! $user_id || $on === self::sso_marked( $user_id ) ) return false;
+		if ( $on ) {
+			update_user_meta( $user_id, self::M_SSO, '1' );
+			foreach ( array( self::M_LOGIN, self::M_EMAIL, self::M_SETUP ) as $k ) delete_user_meta( $user_id, $k );
+			self::forget_browsers( $user_id );
+		} else {
+			delete_user_meta( $user_id, self::M_SSO );
+		}
+		self::$need = array();
+		$actor = null === $actor ? get_current_user_id() : (int) $actor;
+		$a     = $actor ? get_userdata( $actor ) : null;
+		$u     = get_userdata( $user_id );
+		$by    = $a ? $a->display_name : 'Someone';
+		$whom  = $u ? $u->display_name . ' (' . $u->user_login . ')' : 'account #' . $user_id;
+		self::log( $user_id, $on ? '2fa_sso_on' : '2fa_sso_off', $on
+			? $by . ' marked ' . $whom . ' SSO-only: signs in through GridPane; password sign-in and two-step are off for this account.'
+			: $by . ' cleared SSO-only on ' . $whom . ': password and two-step sign-in apply again.', $actor );
+		return true;
+	}
+
+	/** The profile's checkbox, saved only from a full administrator with the nonce; ignored otherwise. */
+	public static function save_sso( $user_id ) {
+		$user_id = (int) $user_id;
+		if ( ! isset( $_POST[ '_' . self::SSO_FIELD ] ) || ! self::may_mark_sso( $user_id ) ) return;
+		if ( ! wp_verify_nonce( (string) wp_unslash( $_POST[ '_' . self::SSO_FIELD ] ), self::SSO_FIELD . '_' . $user_id ) ) return;
+		self::set_sso( $user_id, ! empty( $_POST[ self::SSO_FIELD ] ) );
+	}
+
+	/** In the Users list's Access column, under Active or Deactivated. */
+	public static function users_column( $out, $column, $user_id ) {
+		if ( ! class_exists( 'BFTD_Deactivate' ) || BFTD_Deactivate::COLUMN !== $column || ! self::sso_only( $user_id ) ) return $out;
+		return $out . '<br><span class="description">SSO-only (GridPane)</span>';
+	}
+
+	/** Every account that is SSO-only now: marked ones, the constant's, and staff or administrators the filter makes so. */
+	public static function sso_accounts() {
+		$ids = array_map( 'intval', array_merge(
+			get_users( array( 'meta_key' => self::M_SSO, 'meta_value' => '1', 'fields' => 'ID' ) ),
+			get_users( array( 'role__in' => array_unique( array_merge( BFTD_Roles::staff_roles(), array( 'administrator' ) ) ), 'fields' => 'ID' ) )
+		) );
+		if ( defined( 'BFTD_SSO_ONLY_USERS' ) ) {
+			foreach ( array_filter( array_map( 'trim', explode( ',', (string) BFTD_SSO_ONLY_USERS ) ), 'strlen' ) as $x ) {
+				$u = ctype_digit( $x ) ? get_userdata( (int) $x ) : get_user_by( 'login', $x );
+				if ( $u ) $ids[] = (int) $u->ID;
+			}
+		}
+		return array_values( array_filter( array_unique( $ids ), array( __CLASS__, 'sso_only' ) ) );
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -707,7 +870,8 @@ class BFTD_Two_Factor {
 		$token = self::req( 'bftd_token' );
 		$user  = $uid ? get_userdata( $uid ) : false;
 		$login = $user ? self::take_login( $uid, $token ) : null;
-		if ( ! $user || ! $login || self::off() ) self::restart();
+		// A sign in waiting when the account was made SSO-only goes no further (1.227.4).
+		if ( ! $user || ! $login || self::off() || self::sso_only( $uid ) ) self::restart();
 		if ( class_exists( 'BFTD_Deactivate' ) && BFTD_Deactivate::is_deactivated( $uid ) ) self::restart();
 
 		$method = self::method( $uid );
@@ -913,6 +1077,13 @@ class BFTD_Two_Factor {
 
 		if ( self::off() ) {
 			login_header( 'Two-step sign-in', '<p class="message">Two-step sign-in is switched off on this site for now.</p>' );
+			echo '<p><a class="button button-primary" href="' . esc_url( $after ) . '">Continue</a></p>';
+			login_footer();
+			self::halt();
+		}
+		// Never asked to enrol (1.227.4).
+		if ( self::sso_only( $uid ) ) {
+			login_header( 'Two-step sign-in', '<p class="message">This account signs in through GridPane single sign-on. Password sign-in and two-step sign-in are off for it.</p>' );
 			echo '<p><a class="button button-primary" href="' . esc_url( $after ) . '">Continue</a></p>';
 			login_footer();
 			self::halt();
@@ -1153,7 +1324,10 @@ class BFTD_Two_Factor {
 		$browsers = self::browsers( $user->ID );
 		$fmt      = get_option( 'date_format' ) ? get_option( 'date_format' ) : 'j F Y';
 		echo '<h2 id="bftd-2fa">Two-step sign-in</h2><table class="form-table" role="presentation"><tr><th scope="row">How ' . ( $own ? 'you sign in' : 'they sign in' ) . '</th><td>';
-		if ( self::off() ) {
+		$sso = self::sso_only( $user->ID );
+		if ( $sso ) {
+			echo '<p><strong>SSO-only.</strong> Signs in through GridPane single sign-on. Password sign-in and two-step sign-in are off for this account.</p>';
+		} elseif ( self::off() ) {
 			echo '<p><strong style="color:#b32d2e">Switched off for everyone</strong> (BFTD_2FA_OFF in wp-config.php).</p>';
 		} elseif ( $app ) {
 			$since = (int) get_user_meta( $user->ID, self::M_SINCE, true );
@@ -1168,14 +1342,25 @@ class BFTD_Two_Factor {
 			foreach ( $browsers as $b ) echo '<li>' . esc_html( $b['ua'] . ', from ' . BFTD_Time::format( $fmt, (int) $b['at'] ) . ' until ' . BFTD_Time::format( $fmt, (int) $b['exp'] ) ) . '</li>';
 			echo '</ul>';
 		}
-		if ( $own && ! self::off() ) {
+		if ( $own && ! self::off() && ! $sso ) {
 			echo '<p><a class="button" href="' . esc_url( self::setup_url( admin_url( 'profile.php#bftd-2fa' ) ) ) . '">' . ( $app ? 'Manage your authenticator app' : 'Set up an authenticator app' ) . '</a></p>';
 		}
 		if ( ! $own && self::may_reset( $user->ID ) && ( $app || $browsers ) ) {
 			echo '<p><a class="button" href="' . esc_url( self::reset_link( $user->ID ) ) . '" onclick="return confirm(\'Reset two-step sign-in for this account? Their app and backup codes stop working and no browser is trusted.\');">Reset two-step sign-in</a></p>'
 				. '<p class="description">For a lost phone. ' . ( self::app_required( $user->ID ) ? 'They set up a new app at their next sign in.' : 'They go back to emailed codes.' ) . '</p>';
 		}
-		echo '</td></tr></table>';
+		echo '</td></tr>';
+		// SSO-only (1.227.4): the checkbox for a full administrator, the state for anyone else who sees this.
+		if ( self::may_mark_sso( $user->ID ) ) {
+			echo '<tr><th scope="row">SSO-only</th><td><input type="hidden" name="_' . esc_attr( self::SSO_FIELD ) . '" value="' . esc_attr( wp_create_nonce( self::SSO_FIELD . '_' . (int) $user->ID ) ) . '">'
+				. '<label for="' . esc_attr( self::SSO_FIELD ) . '"><input type="checkbox" name="' . esc_attr( self::SSO_FIELD ) . '" id="' . esc_attr( self::SSO_FIELD ) . '" value="1"' . checked( self::sso_marked( $user->ID ), true, false ) . '> '
+				. 'SSO-only: signs in through GridPane; password sign-in and two-step are off for this account</label>'
+				. '<p class="description">For the account GridPane\'s one-click wp-admin login signs in as (the user ID in the site\'s wpadmin_id.env on the server; by default the lowest ID). Its password is refused everywhere and lost password sends nothing.</p>';
+			if ( ! self::sso_marked( $user->ID ) && $sso ) echo '<p class="description">Also SSO-only through BFTD_SSO_ONLY_USERS in wp-config.php or the bftd_sso_only filter.</p>';
+			if ( self::sso_off() ) echo '<p class="description" style="color:#b32d2e">BFTD_SSO_ONLY_OFF is set in wp-config.php: every SSO-only mark is ignored for now.</p>';
+			echo '</td></tr>';
+		}
+		echo '</table>';
 	}
 
 	public static function notices() {
@@ -1184,6 +1369,9 @@ class BFTD_Two_Factor {
 		}
 		if ( self::off() && BFTD_Roles::can_manage() ) {
 			echo '<div class="notice notice-error"><p><strong>Two-step sign-in is switched off</strong> (BFTD_2FA_OFF in wp-config.php). Anyone with a password can sign in. Remove that line to switch it back on.</p></div>';
+		}
+		if ( self::sso_off() && BFTD_Roles::is_administrator() ) {
+			echo '<div class="notice notice-error"><p><strong>SSO-only marks are ignored</strong> (BFTD_SSO_ONLY_OFF in wp-config.php). Accounts marked SSO-only can sign in with their password, and two-step sign-in applies to them, until that line is removed.</p></div>';
 		}
 	}
 
@@ -1211,7 +1399,9 @@ class BFTD_Two_Factor {
 
 	/** The short status block on Settings, Login page. */
 	public static function settings_section() {
-		$staff   = get_users( array( 'role__in' => BFTD_Roles::staff_roles(), 'fields' => 'ID' ) );
+		$sso     = self::sso_accounts();
+		// SSO-only staff are not "still to set up an app" (1.227.4).
+		$staff   = array_values( array_diff( array_map( 'intval', get_users( array( 'role__in' => BFTD_Roles::staff_roles(), 'fields' => 'ID' ) ) ), $sso ) );
 		$with    = array_filter( $staff, array( __CLASS__, 'has_app' ) );
 		$without = array_diff( $staff, $with );
 		$fam_app = (int) count( array_diff( get_users( array( 'meta_key' => self::M_SECRET, 'meta_compare' => 'EXISTS', 'fields' => 'ID' ) ), $staff ) );
@@ -1232,6 +1422,22 @@ class BFTD_Two_Factor {
 				<?php endif; ?>
 			</td></tr>
 			<tr><th scope="row">Families using an app</th><td><?php echo (int) $fam_app; ?> <span class="description">(the rest get emailed codes)</span></td></tr>
+			<tr><th scope="row">SSO-only accounts</th><td>
+				<?php if ( self::sso_off() ) : ?>
+					<strong style="color:#b32d2e">Ignored.</strong> <code>BFTD_SSO_ONLY_OFF</code> is set in wp-config.php: accounts marked SSO-only sign in with their password and two-step sign-in. Remove it once you are back in.
+				<?php elseif ( $sso ) : ?>
+					<?php echo esc_html( implode( ', ', array_map( function ( $id ) { $u = get_userdata( $id ); return $u ? $u->display_name . ' (' . $u->user_login . ')' : '#' . $id; }, $sso ) ) ); ?>
+					<p class="description">These sign in only through GridPane's one-click wp-admin login. Their password is refused everywhere and two-step sign-in does not apply to them. The GridPane account itself must have two-factor on.</p>
+					<?php
+					$admins = array_map( 'intval', get_users( array( 'role' => 'administrator', 'fields' => 'ID' ) ) );
+					if ( $admins && ! array_diff( $admins, $sso ) ) :
+					?>
+						<p class="description"><strong>Every administrator is SSO-only.</strong> They can only sign in through GridPane. <code>BFTD_2FA_OFF</code> does not bring their password back; if GridPane cannot be reached, <code>define( 'BFTD_SSO_ONLY_OFF', true );</code> in wp-config.php ignores every SSO-only mark until it is removed.</p>
+					<?php endif; ?>
+				<?php else : ?>
+					None. <span class="description">Mark the account GridPane's one-click login signs in as (the user ID in the site's wpadmin_id.env; by default the lowest ID) on its profile.</span>
+				<?php endif; ?>
+			</td></tr>
 		</table>
 		<p class="description">Emergency switch: <code>define( 'BFTD_2FA_OFF', true );</code> in wp-config.php turns the second step off for everyone until it is removed. A lost phone is better fixed with "Reset two-step sign-in" on the person's profile.</p>
 		<?php
@@ -1244,6 +1450,10 @@ class BFTD_Two_Factor {
 	/** For Export Personal Data: how they sign in and their trusted browsers. Never a key or a code. */
 	public static function export_data( $user_id ) {
 		$fmt  = 'Y-m-d';
+		if ( self::sso_only( $user_id ) ) {
+			// (1.227.4)
+			return array( array( 'name' => 'How you sign in', 'value' => 'GridPane single sign-on only; password sign-in and two-step sign-in are off' ) );
+		}
 		$rows = array( array( 'name' => 'Second step', 'value' => self::has_app( $user_id ) ? 'Authenticator app' : 'Code by email' ) );
 		if ( self::has_app( $user_id ) ) {
 			$since = (int) get_user_meta( $user_id, self::M_SINCE, true );

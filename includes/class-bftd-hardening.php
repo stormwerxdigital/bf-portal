@@ -200,6 +200,10 @@ class BFTD_Hardening {
 		if ( ! did_action( 'login_form_lostpassword' ) && ! did_action( 'login_form_retrievepassword' ) ) return;
 		if ( is_wp_error( $errors ) && in_array( 'empty_username', $errors->get_error_codes(), true ) ) return;
 
+		// An SSO-only account is answered exactly as an unknown one (1.227.4):
+		// the same screen, nothing sent, and no count kept under its name.
+		if ( $user_data && class_exists( 'BFTD_Two_Factor' ) && BFTD_Two_Factor::sso_only( $user_data ) ) $user_data = null;
+
 		// Only a real account's count is kept: a made-up address gets no email
 		// whatever happens, so counting it would only let a script fill the table.
 		$over = self::hit( 'reset|i|' . self::ip(), HOUR_IN_SECONDS ) > (int) apply_filters( 'bftd_reset_ip_limit', self::RESET_IP );

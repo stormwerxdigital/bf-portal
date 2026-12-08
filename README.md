@@ -3,7 +3,7 @@
 The parent portal and the tutor back end for bftutoring.com. Built on the
 Stormwerx Client Dashboard architecture, adapted to a tutoring practice.
 
-Version 1.227.3 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
+Version 1.227.4 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
 
 Source of truth: <https://github.com/stormwerxdigital/bf-portal>, branch `main`.
 The plugin header carries `GitHub Plugin URI` and `Primary Branch`, so Git
@@ -1046,7 +1046,7 @@ The nginx rule above covers all of it.
   administrator only (`BFTD_Admin_Experience::restrict_app_passwords`).
   XML-RPC is off. REST with a cookie is fine: the cookie only exists after the
   code. WP-CLI is not affected. A host's "one-click login" that sets the
-  cookie itself is outside this.
+  cookie itself is outside this (see SSO-only accounts below).
 - **Emergency switch**: `define( 'BFTD_2FA_OFF', true );` in wp-config.php
   turns the second step off for everyone (a notice says so in wp-admin until
   it is removed). Settings, Login page shows the status: staff with an app,
@@ -1060,6 +1060,54 @@ The nginx rule above covers all of it.
   removes every `_bftd_2fa_*` user meta.
 - Tests: `tests/two-factor-maths.php` (RFC 4226 and 6238 vectors, base32, the
   QR code read back by a decoder written separately).
+
+### SSO-only accounts (1.227.4)
+
+Stormwerx signs in to the site through **GridPane's one-click wp-admin login**
+(SSO from the GridPane dashboard). GridPane runs the WP-CLI `login` package:
+its must-use plugin (usually `wp-content/mu-plugins/wp-cli-login-server.php`)
+checks a one-time magic link (a path such as `/6455cc1a/6a86f9fc6e-...`),
+then sets the sign-in cookie itself and fires `wp_login`. It never uses the
+account's password or the `authenticate` filter. GridPane signs in as **one
+fixed account per site**: the user ID in `/var/www/<site>/logs/wpadmin_id.env`
+on the server, by default the lowest user ID (usually 1). GridPane notes that
+two-factor plugins break this login; marking that account SSO-only is the fix
+here.
+
+- **What SSO-only means.** Two-step sign-in does not apply to the account (no
+  code, no set up screen, not counted as "still to set up an app", never asked
+  to enrol). Its **password is refused everywhere** a password is checked:
+  wp-login.php by username or by email, XML-RPC (off anyway), and any
+  `wp_signon`/`wp_authenticate` (`authenticate` at priority 50, only when a
+  password was given), with the one generic message, counted toward the login
+  throttles like a wrong password. **Lost password** answers exactly as for an
+  unknown account: the same "check your email" screen, nothing sent, and
+  `allow_password_reset` is false for it. A cookie session (GridPane's) works
+  as normal. Application passwords keep their policy (administrators only).
+  Everybody else keeps two-step sign-in unchanged.
+- **Marking.** On the account's profile, "SSO-only: signs in through GridPane;
+  password sign-in and two-step are off for this account". Only a full
+  administrator (`manage_options` and the administrator role) sees and saves
+  it, with its own nonce; the field is ignored from anyone else. Marking ends
+  the account's trusted browsers, waiting sign ins and emailed codes. Every
+  change is in the activity log (who, whom, on or off). The Users list's
+  Access column and Settings, Login page show who is SSO-only.
+- **wp-config.php**: `define( 'BFTD_SSO_ONLY_USERS', 'login1,login2' );`
+  (logins or user IDs, comma separated) marks accounts too. Filter
+  `bftd_sso_only` (bool, user ID). Meta `_bftd_sso_only`.
+- **Escape hatch**: `define( 'BFTD_SSO_ONLY_OFF', true );` ignores every
+  SSO-only mark (constant, profile and filter) while it is there, with a red
+  notice in wp-admin. `BFTD_2FA_OFF` does **not** bring an SSO-only password
+  back. If every administrator is SSO-only (the intended set up: the owner
+  signs in through GridPane), Settings says so, and that this is the way back
+  in if GridPane cannot be reached.
+- **The GridPane account itself must have two-factor on**: it is now the only
+  door to that WordPress account.
+- Deleting the plugin removes `_bftd_sso_only`; Export Personal Data says the
+  account signs in through GridPane only.
+- To check on a live server: the mu-plugin above exists; signing in from the
+  GridPane dashboard lands in wp-admin with no code screen; the password for
+  that account on wp-login.php gets the generic error.
 
 ## Extending
 
