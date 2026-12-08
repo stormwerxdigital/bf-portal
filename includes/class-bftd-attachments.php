@@ -69,6 +69,7 @@ class BFTD_Attachments {
 		add_filter( 'rest_attachment_query', array( __CLASS__, 'hide_from_library' ) );
 		add_action( 'pre_get_posts', array( __CLASS__, 'hide_from_list' ) );
 		add_filter( 'map_meta_cap', array( __CLASS__, 'restrict_caps' ), 10, 4 );
+		add_action( 'template_redirect', array( __CLASS__, 'guard_attachment_page' ), 0 );
 
 		if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
 			WP_CLI::add_command( 'bftd private-attachments', array( __CLASS__, 'cli_migrate' ) );
@@ -125,7 +126,9 @@ class BFTD_Attachments {
 
 			$attach_id = wp_insert_attachment( array(
 				'post_mime_type' => $moved['type'],
-				'post_title'     => sanitize_file_name( pathinfo( $original, PATHINFO_FILENAME ) ),
+				// Neutral title: the attachment page and admin lists must not carry a child's file name (1.226.6).
+				// The name it came with is kept in NAME_KEY for the portal and the download.
+				'post_title'     => __( 'Message attachment', 'bftd' ),
 				'post_content'   => '',
 				'post_status'    => 'inherit',
 				'post_parent'    => (int) $comment->comment_post_ID,
@@ -318,6 +321,24 @@ class BFTD_Attachments {
 	 * core's three post caps, and only attachments, keeps this off the path of
 	 * every other capability check.
 	 */
+	/**
+	 * Front-end attachment page (?attachment_id=N) for a message file (1.226.6). Core takes an attachment's status
+	 * from its parent, a published student or record, so the page was public and printed a link to the file with
+	 * its name; the parent type isn't viewable, so core also skipped its own redirect. Anyone who can't read the
+	 * file now gets a not-found page.
+	 */
+	public static function guard_attachment_page() {
+		if ( ! is_attachment() ) return;
+		$post = get_queried_object();
+		if ( ! $post instanceof WP_Post || ! get_post_meta( $post->ID, self::LINK_KEY, true ) ) return;
+		if ( current_user_can( 'read_post', $post->ID ) ) return;
+
+		global $wp_query;
+		$wp_query->set_404();
+		status_header( 404 );
+		nocache_headers();
+	}
+
 	public static function restrict_caps( $caps, $cap, $user_id, $args ) {
 		if ( 'read_post' !== $cap && 'edit_post' !== $cap && 'delete_post' !== $cap ) return $caps;
 		if ( empty( $args[0] ) ) return $caps;
