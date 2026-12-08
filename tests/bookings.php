@@ -147,7 +147,8 @@ BFTD_Bookings::save_prefs(40, array('notify' => 7, 'location' => '12 Oak St', 'n
 $s = run();
 $puts = calls('PUT');
 check(2 === count($puts) && '12 Oak St' === $puts[0][2]['address'] && '/calendars/events/appointments/APPT1' === $puts[0][1], 'a new place changes the appointments already made, not new ones');
-check(true === $puts[0][2]['toNotify'] && true === $puts[1][2]['toNotify'], 'and a change to a session is always told');
+check(false === $puts[0][2]['toNotify'] && false === $puts[1][2]['toNotify'], 'and a change to a session is never told: one message per person, not a reschedule per session (1.227.1)');
+check(false !== strpos(file_get_contents(BFTD_PATH . 'includes/class-bftd-calendar-view.php'), "'toNotify'                 => false,") && false === strpos(file_get_contents(BFTD_PATH . 'includes/class-bftd-calendar-view.php'), "'toNotify'                 => true"), 'a session moved on the calendar is moved quietly too (1.227.1)');
 
 $GLOBALS['OCC'] = array(occ($D1, '16:00', 'moved'), occ($D2, '17:00', 'booked', 5, 50, $D1 . ' 16:00'), occ($D8, '16:00'));
 $s = run();

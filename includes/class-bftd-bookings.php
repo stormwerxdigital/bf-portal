@@ -446,7 +446,9 @@ class BFTD_Bookings {
 
 		// Only the next session is confirmed to the family; the rest are booked
 		// quietly, so turning reminders on is one email, not one per session
-		// (Karl, 1.191). A move is always told.
+		// (Karl, 1.191). A move or change is never told (Karl, 1.227.1: only ever
+		// one message per person; a new place for every session was a reschedule
+		// email and text per session). The reminder goes at the new time.
 		$next = $wanted ? (string) array_key_first( $wanted ) : '';
 
 		// What GoHighLevel already holds (1.225.3). Sends that ran at the same
@@ -462,7 +464,7 @@ class BFTD_Bookings {
 			$had = $map[ $key ] ?? null;
 			if ( $had && self::same( $had, $w ) ) continue;
 			if ( $had && ! empty( $had['id'] ) ) {
-				list( $code, , $err ) = BFTD_GHL::request( 'PUT', '/calendars/events/appointments/' . rawurlencode( $had['id'] ), array(), self::body( $w ), self::VERSION );
+				list( $code, , $err ) = BFTD_GHL::request( 'PUT', '/calendars/events/appointments/' . rawurlencode( $had['id'] ), array(), self::body( $w, false ), self::VERSION );
 				// Deleted in GoHighLevel since it was sent: book it afresh (1.225.2).
 				if ( '' !== $err && self::gone( $code, $err ) ) { unset( $map[ $key ] ); $had = null; }
 				elseif ( '' !== $err ) { $fail[] = $err; $state['waiting'][ $key ] = 'GoHighLevel would not move it: ' . $err; continue; }

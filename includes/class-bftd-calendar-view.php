@@ -397,7 +397,8 @@ class BFTD_Calendar_View {
 				// The portal decides, not GoHighLevel's open hours (Karl, 1.225.2).
 				'ignoreDateRange'          => true,
 				'ignoreFreeSlotValidation' => true,
-				'toNotify'                 => true,
+				// Moved quietly: never a reschedule email and text (Karl, 1.227.1).
+				'toNotify'                 => false,
 			);
 			$say = 'moved to ' . $date . ' ' . $time;
 		}
