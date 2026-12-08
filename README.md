@@ -3,7 +3,7 @@
 The parent portal and the tutor back end for bftutoring.com. Built on the
 Stormwerx Client Dashboard architecture, adapted to a tutoring practice.
 
-Version 1.226.6 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
+Version 1.226.7 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
 
 Source of truth: <https://github.com/stormwerxdigital/bf-portal>, branch `main`.
 The plugin header carries `GitHub Plugin URI` and `Primary Branch`, so Git
@@ -747,6 +747,33 @@ again; without `--move` it only counts):
 wp bftd private-attachments
 wp bftd private-attachments --move
 ```
+
+Since 1.226.7 the same command also gives every message file the neutral
+title and slug new uploads get ("Message attachment"); files uploaded before
+1.226.6 carry the name they came with, which an attachment page and the admin
+lists show. Without `--move` it counts those too.
+
+### Data kept, exported and erased (1.226.7)
+
+- The activity log keeps two years, as the privacy policy says; sign-in rows
+  (signed in, signed out, failed) 180 days. A daily job (`bftd_retention_daily`)
+  removes older rows. Filters: `bftd_audit_retention_days`,
+  `bftd_access_log_retention_days`.
+- Tools > Export Personal Data and Erase Personal Data include the portal: a
+  person's messages, the students they can see, and their log rows. Erasing
+  takes their name, email and IP off messages and log rows; a message's words
+  stay, as part of the child's record.
+- Visitors who are not signed in cannot list accounts: `?author=N` and author
+  pages are not found, and `/wp/v2/users` is not there. Filter
+  `bftd_block_user_enumeration` (return false to allow).
+- Deactivating clears the plugin's scheduled jobs. Deleting it removes data
+  only if an administrator ticked "Delete all portal data when the plugin is
+  deleted" under Settings, Permissions (off by default); see `uninstall.php`.
+- GoHighLevel caregivers and tutors are offered, never added by the sync; a
+  notice in wp-admin says when some are waiting. Filter `bftd_ghl_auto_add`
+  turns the old behaviour back on.
+- Tutors' media window lists only their own uploads; filter
+  `bftd_media_own_only` (return false to share).
 
 ## Extending
 

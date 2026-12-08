@@ -142,7 +142,7 @@ check(false !== strpos($sa0, 'data-date="<?php echo esc_attr( $a[\'date\'] ); ?>
 echo "\nThe student record:\n";
 $mb = file_get_contents(BFTD_PATH . 'includes/class-bftd-metaboxes.php');
 check(false !== strpos($mb, "'per_week'     => array( 'type' => 'select', 'label' => 'Sessions per week', 'default' => '2'"), 'Student details has Sessions per week, two to start');
-check(false !== strpos($mb, "'rate'         => array( 'type' => 'number', 'label' => 'Rate per session, \$', 'step' => '0.01', 'min' => '0' )"), 'and a rate per session, in dollars and cents (1.217.5)');
+check(false !== strpos($mb, "'rate'         => array( 'type' => 'number', 'label' => 'Rate per session, \$', 'step' => '0.01', 'min' => '0', 'max' => '10000', 'edit_rank' => 2 )"), 'and a rate per session, in dollars and cents (1.217.5)');
 $fl = file_get_contents(BFTD_PATH . 'includes/class-bftd-fields.php');
 check(false !== strpos($fl, "isset( \$field['step'] ) ? ' step=\"'"), 'a number box takes the step a field asks for, so 45.50 is allowed');
 $fc = file_get_contents(BFTD_PATH . 'includes/class-bftd-forecast.php');

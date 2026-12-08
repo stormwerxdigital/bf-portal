@@ -121,7 +121,7 @@ class BFTD_Ajax {
 			'id'    => (int) $result,
 			'who'   => $user ? $user->display_name : '',
 			'when'  => 'just now',
-			'html'  => wp_kses_post( wpautop( $comment->comment_content ) ),
+			'html'  => BFTD_Threads::message_html( $comment->comment_content ),
 			'files' => BFTD_Attachments::for_comment( $result ),
 		) );
 	}

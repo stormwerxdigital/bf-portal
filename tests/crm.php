@@ -173,6 +173,11 @@ check(BFTD_CRM::split_span('') === array('from'=>'','to'=>''), 'and nothing pars
 
 /* --- the key (1.226.4) --- */
 if (!function_exists('delete_option')) { function delete_option($k) { unset($GLOBALS['OPT'][$k]); return true; } }
+if (!function_exists('get_transient')) { function get_transient($k) { return $GLOBALS['TRANS'][$k] ?? false; } }
+if (!function_exists('set_transient')) { function set_transient($k, $v, $t = 0) { $GLOBALS['TRANS'][$k] = $v; return true; } }
+if (!defined('MINUTE_IN_SECONDS')) define('MINUTE_IN_SECONDS', 60);
+if (!function_exists('wp_unslash')) { function wp_unslash($v) { return $v; } }
+$_SERVER['REMOTE_ADDR'] = '203.0.113.5';
 class Req {
   public $h; public $p; public $j;
   function __construct($h = array(), $p = array(), $j = null) { $this->h = $h; $this->p = $p; $this->j = $j; }
@@ -202,6 +207,30 @@ check(BFTD_CRM::$fresh === $new && !isset($GLOBALS['OPT']['bftd_crm_key']) && fa
 check($ok(BFTD_CRM::authorised(new Req(array('x-bftd-key' => $new)))) && is_wp_error(BFTD_CRM::authorised(new Req(array('x-bftd-key' => 'OldPlainKey0123456789abcdefghijklmnopqrs')))), 'it works, and the old one stops');
 $set = file_get_contents(BFTD_PATH . 'includes/class-bftd-settings.php');
 check(false === strpos($set, 'BFTD_CRM::key()') && false !== strpos($set, 'BFTD_CRM::key_hint()'), 'the settings tab shows the last four, not the key');
+
+/* --- wrong keys, new addresses, repeated deliveries (1.226.7) --- */
+$GLOBALS['TRANS'] = array(); $GLOBALS['LOG'] = array(); unset($GLOBALS['OPT']['bftd_crm_ips']);
+$_SERVER['REMOTE_ADDR'] = '198.51.100.7';
+check($ok(BFTD_CRM::authorised(new Req(array('x-bftd-key' => $new)))) && in_array('crm_new_source', $GLOBALS['LOG'], true), 'the right key from a new address is let in, and the log says where from');
+$GLOBALS['LOG'] = array();
+BFTD_CRM::authorised(new Req(array('x-bftd-key' => $new)));
+check(!in_array('crm_new_source', $GLOBALS['LOG'], true), 'once, not every delivery');
+$_SERVER['REMOTE_ADDR'] = '192.0.2.66';
+for ($i = 0; $i < 10; $i++) BFTD_CRM::authorised(new Req(array('x-bftd-key' => 'wrong' . $i)));
+$r = BFTD_CRM::authorised(new Req(array('x-bftd-key' => $new)));
+check(is_wp_error($r) && 'bftd_crm_throttled' === $r->get_error_code(), 'ten wrong keys from one address and even the right one is refused from there for a while');
+$_SERVER['REMOTE_ADDR'] = '198.51.100.7';
+check($ok(BFTD_CRM::authorised(new Req(array('x-bftd-key' => $new)))), 'while another address carries on');
+check('' === BFTD_CRM::idempotency_key(new Req(array('idempotency_key' => 'bad key with spaces'))) && 'evt-123:abc' === BFTD_CRM::idempotency_key(new Req(array('idempotency_key' => 'evt-123:abc'))), 'an Idempotency-Key is taken only in a safe shape');
+if (!class_exists('WP_REST_Response')) { class WP_REST_Response { public $data; public $status; public $headers = array(); function __construct($d = null, $s = 200) { $this->data = $d; $this->status = $s; } function header($k, $v) { $this->headers[$k] = $v; } } }
+$GLOBALS['TRANS'] = array();
+$made = count($GLOBALS['POSTS']);
+$first = BFTD_CRM::handle(new Req(array('idempotency_key' => 'evt-42'), array(), array('crm_id' => 'ghl_idem', 'Student Name' => 'Ida Empotent')));
+$again = BFTD_CRM::handle(new Req(array('idempotency_key' => 'evt-42'), array(), array('crm_id' => 'ghl_idem', 'Student Name' => 'Ida Empotent')));
+check(201 === $first->status && 201 === $again->status && $first->data === $again->data && 'true' === ($again->headers['Idempotent-Replayed'] ?? '') && $made + 1 === count($GLOBALS['POSTS']),
+  'a repeated delivery with the same Idempotency-Key gets the first answer and is not applied twice');
+$third = BFTD_CRM::handle(new Req(array(), array(), array('crm_id' => 'ghl_idem', 'Student Name' => 'Ida Empotent')));
+check(200 === $third->status && !isset($third->headers['Idempotent-Replayed']), 'without one, a delivery is applied as before');
 
 echo $fail ? "\nFAIL\n" : "\nPASS\n";
 exit($fail ? 1 : 0);

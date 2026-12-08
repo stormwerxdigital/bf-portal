@@ -84,7 +84,9 @@ check(1 === preg_match("#function sample_row\(\).*?BFTD_CPT::ASSESSMENT => 'diag
 $a = strpos($pv, "\tprivate static function render_sample(");
 $b = strpos($pv, "\tprivate static function hidden_sections(");
 $sample_src = substr($pv, $a, $b - $a);
-check(false === strpos($sample_src, 'is_user_logged_in'), 'a sample opens without signing in, for families and ads');
+// Signing in only decides whether the drawn page is cached (1.226.7), never whether it opens.
+check(false === strpos($sample_src, 'auth_redirect') && 0 === preg_match('/is_user_logged_in\(\)[^;]*(deny|wp_die|redirect)/', $sample_src), 'a sample opens without signing in, for families and ads');
+check(false !== strpos($sample_src, "is_user_logged_in() ? '' : 'bftd_sample_'") && false !== strpos($sample_src, 'set_transient( $cache, $body, DAY_IN_SECONDS )'), 'and is drawn once a day for visitors who are not signed in');
 check(false !== strpos($pv, "if ( ! current_user_can( 'edit_post', \$report_id ) && ! BFTD_Access::can_staff_view( \$report_id ) ) {"),
   'while a real report still needs someone allowed to open it');
 check(false !== strpos($pv, "wp_verify_nonce( sanitize_key( \$_GET['_wpnonce'] ), 'bftd_preview_' . \$report_id )"), 'and a signed link');

@@ -68,10 +68,33 @@ class BFTD_CRM {
 		) );
 	}
 
+	/** Wrong keys allowed from one address in FAIL_WINDOW before it is refused outright (1.226.7). */
+	const MAX_FAILS   = 10;
+	const FAIL_WINDOW = 900;
+	/** Addresses the connection has been used from, newest last (1.226.7). */
+	const IPS_OPTION  = 'bftd_crm_ips';
+
+	private static function ip() {
+		return isset( $_SERVER['REMOTE_ADDR'] ) ? substr( sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ), 0, 45 ) : '';
+	}
+
+	private static function fail_key( $ip ) {
+		return 'bftd_crm_fail_' . md5( $ip );
+	}
+
 	public static function authorised( $request ) {
 		$hash = self::stored_hash();
 		if ( '' === $hash ) {
 			return new WP_Error( 'bftd_crm_off', 'The CRM connection has not been set up yet.', array( 'status' => 503 ) );
+		}
+
+		// Too many wrong keys from one address and it is refused before the
+		// key is even looked at, for a quarter of an hour (1.226.7). A guess
+		// a second was otherwise free for ever.
+		$ip    = self::ip();
+		$fails = (int) get_transient( self::fail_key( $ip ) );
+		if ( $fails >= (int) apply_filters( 'bftd_crm_max_failures', self::MAX_FAILS ) ) {
+			return new WP_Error( 'bftd_crm_throttled', 'Too many wrong keys from this address. Try again later.', array( 'status' => 429 ) );
 		}
 
 		// The header only (1.226.4). A ?key= in the address is written to every
@@ -86,33 +109,85 @@ class BFTD_CRM {
 		// Constant time, so the key cannot be guessed a character at a time
 		// by measuring how long the answer takes to come back.
 		if ( '' === $sent || ! hash_equals( $hash, self::hash_key( $sent ) ) ) {
+			set_transient( self::fail_key( $ip ), $fails + 1, self::FAIL_WINDOW );
 			return new WP_Error( 'bftd_crm_denied', 'That key is not right.', array( 'status' => 401 ) );
+		}
+		self::note_source( $ip );
+		return true;
+	}
+
+	/**
+	 * The first time the right key arrives from an address, the activity
+	 * log says so (1.226.7): a key in use from somewhere new is the one sign
+	 * that it has leaked. The last twenty addresses are remembered.
+	 */
+	public static function note_source( $ip ) {
+		if ( '' === $ip ) return false;
+		$seen = get_option( self::IPS_OPTION, array() );
+		$seen = is_array( $seen ) ? $seen : array();
+		if ( in_array( $ip, $seen, true ) ) return false;
+		$seen[] = $ip;
+		update_option( self::IPS_OPTION, array_slice( $seen, -20 ), false );
+		if ( class_exists( 'BFTD_Audit' ) ) {
+			BFTD_Audit::log( 'crm_new_source', array( 'actor_id' => 0, 'summary' => 'The CRM connection was used from an address it had not been used from before: ' . $ip . '.' ) );
 		}
 		return true;
 	}
 
+	/** A caller's Idempotency-Key header, if it sent a usable one (1.226.7). */
+	public static function idempotency_key( $request ) {
+		$k = (string) $request->get_header( 'idempotency_key' );
+		if ( '' === $k ) $k = (string) $request->get_header( 'x_idempotency_key' );
+		$k = trim( $k );
+		return preg_match( '/^[A-Za-z0-9._:\-]{1,128}$/', $k ) ? $k : '';
+	}
+
 	public static function handle( $request ) {
+		/*
+		 * A delivery GoHighLevel repeats (a retry after a timeout, a workflow
+		 * run twice) carries the same Idempotency-Key, and gets the first
+		 * answer back without being applied a second time (1.226.7). Kept a
+		 * day. A repeat that arrives while the first is still being applied
+		 * is told so rather than applied alongside it.
+		 */
+		$idem = self::idempotency_key( $request );
+		$slot = '' !== $idem ? 'bftd_crm_idem_' . md5( $idem ) : '';
+		if ( '' !== $slot ) {
+			$had = get_transient( $slot );
+			if ( is_array( $had ) && isset( $had['status'] ) ) {
+				$r = new WP_REST_Response( $had['data'], (int) $had['status'] );
+				$r->header( 'Idempotent-Replayed', 'true' );
+				return $r;
+			}
+			if ( 'pending' === $had ) {
+				return new WP_REST_Response( array( 'ok' => false, 'error' => 'That delivery is already being applied.' ), 409 );
+			}
+			set_transient( $slot, 'pending', MINUTE_IN_SECONDS );
+		}
+
 		$body = $request->get_json_params();
 		if ( ! is_array( $body ) || ! $body ) $body = $request->get_params();
 		unset( $body['key'] );   // the key, if it came in the body, is not a student field
 
 		$result = self::upsert( $body );
 		if ( is_wp_error( $result ) ) {
-			return new WP_REST_Response( array(
-				'ok'    => false,
-				'error' => $result->get_error_message(),
-			), 400 );
+			$data   = array( 'ok' => false, 'error' => $result->get_error_message() );
+			$status = 400;
+		} else {
+			$data = array(
+				'ok'         => true,
+				'student_id' => $result['student_id'],
+				'created'    => $result['created'],
+				'edit_url'   => get_edit_post_link( $result['student_id'], 'raw' ),
+				'written'    => $result['merge']['written'],
+				'held'       => $result['merge']['held'],
+				'journey'    => $result['merge']['journey'],
+			);
+			$status = $result['created'] ? 201 : 200;
 		}
+		if ( '' !== $slot ) set_transient( $slot, array( 'data' => $data, 'status' => $status ), DAY_IN_SECONDS );
 
-		return new WP_REST_Response( array(
-			'ok'         => true,
-			'student_id' => $result['student_id'],
-			'created'    => $result['created'],
-			'edit_url'   => get_edit_post_link( $result['student_id'], 'raw' ),
-			'written'    => $result['merge']['written'],
-			'held'       => $result['merge']['held'],
-			'journey'    => $result['merge']['journey'],
-		), $result['created'] ? 201 : 200 );
+		return new WP_REST_Response( $data, $status );
 	}
 
 	public static function endpoint_url() {

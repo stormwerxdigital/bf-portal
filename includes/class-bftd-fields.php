@@ -41,6 +41,40 @@ class BFTD_Fields {
 		self::$fixture = null;
 	}
 
+	/**
+	 * The record being saved, and the images it already held, so a work
+	 * sample or media id can be checked against them (1.226.7). Set by
+	 * BFTD_MetaBoxes::save_fields and the savers under it.
+	 */
+	public static $attach_record = 0;
+	public static $attach_kept   = array();
+
+	/** Every attachment id in a gallery or media value, rows included (1.226.7). */
+	public static function attachment_ids_in( $value, $field ) {
+		$type = isset( $field['type'] ) ? $field['type'] : 'text';
+		if ( 'gallery' === $type ) return array_map( 'absint', is_array( $value ) ? $value : explode( ',', (string) $value ) );
+		if ( 'media' === $type ) return array( absint( is_scalar( $value ) ? $value : 0 ) );
+		if ( 'rows' !== $type ) return array();
+		$out = array();
+		foreach ( (array) $value as $row ) {
+			if ( ! is_array( $row ) ) continue;
+			foreach ( (array) ( $field['columns'] ?? array() ) as $ck => $col ) {
+				$out = array_merge( $out, self::attachment_ids_in( $row[ $ck ] ?? '', $col ) );
+			}
+		}
+		return array_values( array_filter( $out ) );
+	}
+
+	/** Only ids this save may store (1.226.7); see BFTD_Attachments::may_attach. */
+	private static function allowed_attachments( $ids ) {
+		if ( ! class_exists( 'BFTD_Attachments' ) ) return $ids;
+		$out = array();
+		foreach ( $ids as $id ) {
+			if ( BFTD_Attachments::may_attach( $id, self::$attach_record, self::$attach_kept ) ) $out[] = $id;
+		}
+		return $out;
+	}
+
 	public static function fixture_active() {
 		return null !== self::$fixture;
 	}
@@ -864,7 +898,9 @@ class BFTD_Fields {
 	}
 
 	private static function render_media( $id, $name, $attach_id ) {
-		$src = $attach_id ? wp_get_attachment_image_url( $attach_id, 'medium' ) : '';
+		// A message file is never previewed here by its plain address (1.226.7).
+		$ok  = ! class_exists( 'BFTD_Attachments' ) || BFTD_Attachments::is_work_image( $attach_id );
+		$src = ( $attach_id && $ok ) ? wp_get_attachment_image_url( $attach_id, 'medium' ) : '';
 		echo '<div class="bftd-media" data-target="' . esc_attr( $id ) . '">';
 		echo '<input type="hidden" id="' . esc_attr( $id ) . '" name="' . $name . '" value="' . (int) $attach_id . '">';
 		echo '<div class="bftd-media-prev">' . ( $src ? '<img alt="" src="' . esc_url( $src ) . '">' : '' ) . '</div>';
@@ -955,7 +991,10 @@ class BFTD_Fields {
 				? 'This is the standard wording.'
 				: 'This report has been reworded.' ); ?></span>
 			<script type="text/template" class="bftd-reset-src" data-for="<?php echo esc_attr( $id ); ?>"><?php
-				echo $default;   // read by script, never printed into the page
+				// Read by script, never printed into the page. Filtered and kept
+				// from closing its own script element (1.226.7): settings wording
+				// is HTML, and a "</script>" in it would have run as page markup.
+				echo str_ireplace( '</script', '<\/script', wp_kses_post( (string) $default ) );
 			?></script>
 		</p>
 		<?php
@@ -1364,6 +1403,8 @@ class BFTD_Fields {
 		echo '<input type="hidden" id="' . esc_attr( $id ) . '" name="' . $name . '" value="' . esc_attr( implode( ',', array_map( 'absint', $ids ) ) ) . '">';
 		echo '<div class="bftd-gallery-prev">';
 		foreach ( $ids as $aid ) {
+			// A message file is never previewed here by its plain address (1.226.7).
+			if ( class_exists( 'BFTD_Attachments' ) && ! BFTD_Attachments::is_work_image( $aid ) ) continue;
 			$src = wp_get_attachment_image_url( $aid, 'thumbnail' );
 			if ( ! $src ) continue;
 			// Opens at full size in the same viewer the family has
@@ -1716,6 +1757,9 @@ class BFTD_Fields {
 		// pill asks: did it build anything.
 		if ( null !== self::$fixture ) {
 			if ( isset( self::$fixture[ $section_id ] ) ) return true;
+			// Another record the sample stands in for, such as the diagnostic
+			// a progress sample pulls its cards from (1.226.7).
+			if ( isset( self::$fixture['__posts'][ $post_id ][ $section_id ] ) ) return true;
 			return class_exists( 'BFTD_Derived' )
 				&& BFTD_Derived::is_derived( $section_id )
 				&& BFTD_Derived::has( $section_id, $post_id );
@@ -1786,6 +1830,10 @@ class BFTD_Fields {
 					$after[ $key ] = $before[ $key ];
 					continue;
 				}
+
+				// What this field already holds may stay on it (1.226.7).
+				self::$attach_record = (int) $post_id;
+				self::$attach_kept   = self::attachment_ids_in( $before[ $key ], $field );
 
 				if ( 'rows' === $type ) {
 					$raw   = isset( $posted_rows[ $section_id ][ $key ] ) ? (array) $posted_rows[ $section_id ][ $key ] : array();
@@ -1884,7 +1932,13 @@ class BFTD_Fields {
 				foreach ( array_keys( (array) $field['options'] ) as $k ) if ( in_array( (string) $k, $picked, true ) ) $out[] = (string) $k;
 				return $out;
 			case 'number':
-				return ( '' === trim( (string) $raw ) ) ? '' : (string) floatval( $raw );
+				if ( '' === trim( (string) ( is_scalar( $raw ) ? $raw : '' ) ) ) return '';
+				$n = floatval( $raw );
+				// Kept inside the range the field declares (1.226.7): a negative
+				// rate or a thousand-fold bank is not a typing mistake to keep.
+				if ( isset( $field['min'] ) && '' !== $field['min'] ) $n = max( (float) $field['min'], $n );
+				if ( isset( $field['max'] ) && '' !== $field['max'] ) $n = min( (float) $field['max'], $n );
+				return (string) $n;
 			case 'select':
 				/*
 				 * An unrecognised value is normally nothing, because a select
@@ -1901,6 +1955,17 @@ class BFTD_Fields {
 				// Empty rather than zero, so "nobody chosen" reads as absent
 				// everywhere that asks whether a field has a value.
 				$id = absint( $raw );
+				// Taught by and Assessed by decide who is paid (1.226.7). Only a
+				// member of staff can be named, and a name already there is
+				// changed only by a manager or by the person it names (handing
+				// a lesson to the colleague who covered it). Anybody else
+				// saving keeps it as it was.
+				if ( $id && class_exists( 'BFTD_Roles' ) && ! BFTD_Roles::is_staff( $id ) ) $id = 0;
+				$was = isset( $field['stored'] ) ? absint( $field['stored'] ) : 0;
+				if ( $was && $id !== $was && class_exists( 'BFTD_Roles' )
+					&& ! BFTD_Roles::can_manage() && get_current_user_id() !== $was ) {
+					return (string) $was;
+				}
 				return $id ? (string) $id : '';
 			case 'date':
 				$raw = sanitize_text_field( $raw );
@@ -1987,7 +2052,9 @@ class BFTD_Fields {
 				}
 				return $out;
 			case 'media':
-				return (int) $raw;
+				// Only an image this record may show (1.226.7).
+				$id = absint( is_scalar( $raw ) ? $raw : 0 );
+				return ( $id && self::allowed_attachments( array( $id ) ) ) ? $id : 0;
 			case 'literal':
 				// Text kept exactly as typed, angle brackets and all: a
 				// morphology base is written <struct>, which the usual text
@@ -1996,7 +2063,8 @@ class BFTD_Fields {
 				return trim( preg_replace( '/[\x00-\x1F\x7F]+/', ' ', (string) $raw ) );
 			case 'gallery':
 				$ids = is_array( $raw ) ? $raw : explode( ',', (string) $raw );
-				return array_values( array_filter( array_map( 'absint', $ids ) ) );
+				// Only images this record may show, never a message file (1.226.7).
+				return self::allowed_attachments( array_values( array_filter( array_map( 'absint', $ids ) ) ) );
 			default:
 				return sanitize_text_field( $raw );
 		}

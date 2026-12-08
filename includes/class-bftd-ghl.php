@@ -52,6 +52,35 @@ class BFTD_GHL {
 		// A change made here goes to GoHighLevel when the student is saved (1.180).
 		add_action( 'save_post_' . BFTD_CPT::STUDENT, array( __CLASS__, 'on_save' ), 99, 2 );
 		add_action( 'add_meta_boxes_' . BFTD_CPT::STUDENT, array( __CLASS__, 'add_box' ) );
+		add_action( 'admin_notices', array( __CLASS__, 'offers_notice' ) );
+	}
+
+	/** How many caregiver and tutor offers wait for a manager, kept by the sync (1.226.7). */
+	const WAITING = 'bftd_ghl_offers_waiting';
+
+	/** Count the offers waiting across every linked student, and keep the number. */
+	public static function count_waiting() {
+		$n = 0;
+		foreach ( array_keys( self::linked_students() ) as $sid ) $n += count( self::offers_for( $sid ) );
+		update_option( self::WAITING, $n, false );
+		return $n;
+	}
+
+	/**
+	 * A line at the top of wp-admin when GoHighLevel has people waiting to be
+	 * approved (1.226.7), for those who approve them. Reads one stored
+	 * number, so it costs nothing on a page with nothing waiting.
+	 */
+	public static function offers_notice() {
+		$n = (int) get_option( self::WAITING, 0 );
+		if ( $n < 1 || ! class_exists( 'BFTD_Settings' ) || ! BFTD_Settings::may_edit_text() ) return;
+		$url = admin_url( 'admin.php?page=' . BFTD_Settings::PAGE_SLUG . '&tab=family' );
+		printf(
+			'<div class="notice notice-info"><p>%s <a href="%s">%s</a></p></div>',
+			esc_html( sprintf( 1 === $n ? '%d caregiver or tutor from GoHighLevel is waiting for approval.' : '%d caregivers and tutors from GoHighLevel are waiting for approval.', $n ) ),
+			esc_url( $url ),
+			esc_html__( 'Review them', 'bftd' )
+		);
 	}
 
 	/**
@@ -360,9 +389,10 @@ class BFTD_GHL {
 				if ( empty( $rec['id'] ) ) continue;
 				$p = (array) ( $rec['properties'] ?? array() );
 				$out['records'][ (string) $rec['id'] ] = array(
-					'name'  => trim( (string) ( $p['student_name'] ?? '' ) ),
+					// Plain text at the door: these reach notices and the log (1.226.7).
+					'name'  => sanitize_text_field( is_scalar( $p['student_name'] ?? '' ) ? (string) ( $p['student_name'] ?? '' ) : '' ),
 					'birth' => self::birth( $p['birth_date'] ?? '' ),
-					'school' => trim( (string) ( $p['school'] ?? '' ) ),   // the third thing matched on (1.182)
+					'school' => sanitize_text_field( is_scalar( $p['school'] ?? '' ) ? (string) ( $p['school'] ?? '' ) : '' ),   // the third thing matched on (1.182)
 					// Everything the record holds, for the sync (1.175).
 					'props' => $p,
 					// Who it is linked to (1.176): its contacts, and the
@@ -601,16 +631,23 @@ class BFTD_GHL {
 				// the caregivers added by themselves (1.180).
 				$people = self::gather( $all['records'][ $rid ], $lookup );
 				update_post_meta( $sid, self::PEOPLE_KEY, $people );
-				$added = self::auto_add( $sid );
+				// Offered, never added by itself (owner's decision, 1.226.7). The
+				// sync used to make portal accounts for GoHighLevel contacts and
+				// link existing accounts by email, so whoever could put an email
+				// on a contact there could be given a child's reports here. Each
+				// one now waits for a manager on the Caregivers and tutors tab.
 				self::quiet_earlier( $sid );
-				$row['added']  = $added['done'];
-				if ( $added['failed'] ) $row['add_failed'] = $added['failed'];
+				$row['added']  = array();
 				$row['offers'] = count( self::offers_for( $sid ) );
 			}
 			$log['rows'][] = $row;
 		}
 		$log['ok'] = true;
 		if ( ! $only ) update_option( self::SYNC_LOG, $log, false );
+		$waiting = 0;
+		foreach ( $log['rows'] as $r ) $waiting += (int) ( $r['offers'] ?? 0 );
+		if ( ! $only ) update_option( self::WAITING, $waiting, false );
+		else self::count_waiting();
 		return $log;
 	}
 
@@ -743,16 +780,19 @@ class BFTD_GHL {
 	/** One contact as the portal keeps it: who they are and how to reach them. */
 	public static function shape_contact( $id, $c ) {
 		$c    = (array) $c;
-		$name = trim( trim( (string) ( $c['firstName'] ?? '' ) ) . ' ' . trim( (string) ( $c['lastName'] ?? '' ) ) );
-		if ( '' === $name ) $name = trim( (string) ( $c['contactName'] ?? $c['name'] ?? '' ) );
-		$tags = array_map( function ( $t ) { return strtolower( trim( (string) $t ) ); }, (array) ( $c['tags'] ?? array() ) );
+		// Plain text from the moment it arrives: these names reach admin
+		// notices, the activity log and account names (1.226.7).
+		$t    = function ( $v ) { return is_scalar( $v ) ? sanitize_text_field( (string) $v ) : ''; };
+		$name = trim( $t( $c['firstName'] ?? '' ) . ' ' . $t( $c['lastName'] ?? '' ) );
+		if ( '' === $name ) $name = $t( $c['contactName'] ?? $c['name'] ?? '' );
+		$tags = array_map( function ( $x ) { return is_scalar( $x ) ? strtolower( trim( (string) $x ) ) : ''; }, (array) ( $c['tags'] ?? array() ) );
 		return array(
-			'id'      => (string) $id,
-			'first'   => trim( (string) ( $c['firstName'] ?? '' ) ),
-			'last'    => trim( (string) ( $c['lastName'] ?? '' ) ),
+			'id'      => sanitize_text_field( (string) $id ),
+			'first'   => $t( $c['firstName'] ?? '' ),
+			'last'    => $t( $c['lastName'] ?? '' ),
 			'name'    => $name,
-			'email'   => strtolower( trim( (string) ( $c['email'] ?? '' ) ) ),
-			'phone'   => trim( (string) ( $c['phone'] ?? '' ) ),
+			'email'   => strtolower( sanitize_email( $t( $c['email'] ?? '' ) ) ),
+			'phone'   => $t( $c['phone'] ?? '' ),
 			'primary' => in_array( self::PRIMARY_TAG, $tags, true ),
 		);
 	}
@@ -760,12 +800,14 @@ class BFTD_GHL {
 	/** One GoHighLevel user as the portal keeps it. */
 	public static function shape_user( $id, $u, $role ) {
 		$u    = (array) $u;
-		$name = trim( (string) ( $u['name'] ?? '' ) );
-		if ( '' === $name ) $name = trim( trim( (string) ( $u['firstName'] ?? '' ) ) . ' ' . trim( (string) ( $u['lastName'] ?? '' ) ) );
+		// Plain text from the moment it arrives (1.226.7).
+		$t    = function ( $v ) { return is_scalar( $v ) ? sanitize_text_field( (string) $v ) : ''; };
+		$name = $t( $u['name'] ?? '' );
+		if ( '' === $name ) $name = trim( $t( $u['firstName'] ?? '' ) . ' ' . $t( $u['lastName'] ?? '' ) );
 		return array(
-			'id'    => (string) $id,
+			'id'    => sanitize_text_field( (string) $id ),
 			'name'  => $name,
-			'email' => strtolower( trim( (string) ( $u['email'] ?? '' ) ) ),
+			'email' => strtolower( sanitize_email( $t( $u['email'] ?? '' ) ) ),
 			'role'  => $role,
 		);
 	}
@@ -1358,6 +1400,10 @@ class BFTD_GHL {
 	 * tutors tab. Tutors are still offered, not added.
 	 */
 	public static function auto_add( $sid ) {
+		// Off by the owner's decision (1.226.7): nothing is added without a
+		// manager approving it. Kept, filterable, for a practice that decides
+		// otherwise; the sync no longer calls it.
+		if ( ! apply_filters( 'bftd_ghl_auto_add', false, $sid ) ) return array( 'done' => array(), 'failed' => array() );
 		$before = get_post_meta( $sid, self::ADDED_KEY, true );
 		$before = is_array( $before ) ? $before : array();
 		$keys   = array();

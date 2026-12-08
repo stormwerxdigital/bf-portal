@@ -38,6 +38,8 @@ class BFTD_Fields {
      real report passed its tests. */
   private static $derived = array('dxsec-4' => array('score'));
   // Which of the two reading assessments a diagnostic used (1.216).
+  // Hidden from the family (1.226.7): $GLOBALS['HIDDEN'][id][section].
+  public static function is_visible($id, $sec) { return empty($GLOBALS['HIDDEN'][$id][$sec]); }
   public static function form_of($id, $sec) { return $GLOBALS['DXV'][$id][$sec]['form'] ?? 'passage'; }
 
   public static function get($id, $sec, $key, $f = array()) {

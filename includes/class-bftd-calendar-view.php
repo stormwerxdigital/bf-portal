@@ -310,7 +310,8 @@ class BFTD_Calendar_View {
 			}
 			foreach ( $list as $e ) {
 				if ( empty( $e['id'] ) || ! empty( $e['deleted'] ) ) continue;
-				$status = strtolower( (string) ( $e['appointmentStatus'] ?? '' ) );
+				// A word for a class name, nothing else (1.226.7).
+				$status = sanitize_key( (string) ( $e['appointmentStatus'] ?? '' ) );
 				if ( 'cancelled' === $status ) continue;
 				$s = self::wall( (string) ( $e['startTime'] ?? '' ) );
 				$f = self::wall( (string) ( $e['endTime'] ?? '' ) );

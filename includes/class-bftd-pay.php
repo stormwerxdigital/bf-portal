@@ -234,6 +234,19 @@ class BFTD_Pay {
 				update_post_meta( $existing, self::key( 'changed' ), BFTD_Time::mysql() );
 				return $existing;
 			}
+			// A pending entry moving to a different tutor is said out loud
+			// and flagged for the approver, never silent (1.226.7).
+			$was = (int) get_post_meta( $existing, self::key( 'tutor' ), true );
+			if ( $was && isset( $facts['tutor'] ) && (int) $facts['tutor'] !== $was ) {
+				update_post_meta( $existing, self::key( 'changed' ), BFTD_Time::mysql() );
+				$from = get_userdata( $was );
+				$to   = get_userdata( (int) $facts['tutor'] );
+				BFTD_Audit::log( 'pay_entry_moved', array(
+					'post_id' => (int) ( $facts['source'] ?? 0 ),
+					'summary' => self::title( $facts ) . ' moved from ' . ( $from ? $from->display_name : '#' . $was )
+						. ' to ' . ( $to ? $to->display_name : '#' . (int) $facts['tutor'] ) . ' on the time card.',
+				) );
+			}
 			self::write( $existing, $facts );
 			return $existing;
 		}

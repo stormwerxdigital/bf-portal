@@ -74,6 +74,8 @@ class BFTD_Fields {
     return $GLOBALS['META'][$id]['_bftd_' . $g . '__' . $k] ?? '';
   }
   public static function get_section($id, $g) { return $GLOBALS['SECT'][$id][$g] ?? array(); }
+  // Hidden from the family (1.226.7): $GLOBALS['HIDDEN'][id][section].
+  public static function is_visible($id, $g) { return empty($GLOBALS['HIDDEN'][$id][$g]); }
 }
 require BFTD_PATH . 'includes/class-bftd-cpt.php';
 

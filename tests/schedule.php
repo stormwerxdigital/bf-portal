@@ -118,7 +118,7 @@ else echo "Cancelling a rescheduled session cancels it: correct\n";
 
 /* A tutor's own session is theirs to change, even on a student they are not assigned to (1.193). */
 if (!function_exists('check_ajax_referer')) { function check_ajax_referer(...$a) { return true; } }
-if (!class_exists('BFTD_Roles')) { class BFTD_Roles { public static function is_staff($u = null) { return true; } } }
+if (!class_exists('BFTD_Roles')) { class BFTD_Roles { public static function is_staff($u = null) { return true; } public static function can_manage($u = null) { return $GLOBALS['MANAGER'] ?? true; } } }
 $GLOBALS['STAFF'][$student] = array(5);
 $rules = BFTD_Schedule::rules($student);
 $rules[0]['tutor'] = 1;   // the current user covers the Monday slot
@@ -134,6 +134,26 @@ BFTD_Schedule::set_exception($student, '2026-02-02 16:00', 'move', '2026-02-02',
 $one = array_values(array_filter(BFTD_Schedule::occurrences($student, '2026-02-02', '2026-02-02'), function ($o) { return 'booked' === $o['status']; }));
 if (1 !== count($one) || 80 !== (int) $one[0]['minutes'] || 7 !== (int) $one[0]['tutor_named']) { echo "FAIL: a session's own length or tutor did not stick: " . json_encode($one) . "\n"; $fail++; }
 else echo "A session can have its own length and tutor: correct\n";
+
+/* Handing a session to another tutor is a manager's call (1.226.7). */
+$GLOBALS['MANAGER'] = false;
+BFTD_Schedule::set_exception($student, '2026-02-09 16:00', 'move', '2026-02-09', '17:00', 'Cover', 50, 7);
+$one = array_values(array_filter(BFTD_Schedule::occurrences($student, '2026-02-09', '2026-02-09'), function ($o) { return 'booked' === $o['status']; }));
+if (1 !== count($one) || 7 === (int) ($one[0]['tutor_named'] ?? 0)) { echo "FAIL: a tutor handed a session to another tutor: " . json_encode($one) . "\n"; $fail++; }
+else echo "A tutor cannot hand a session to another tutor: correct\n";
+$GLOBALS['MANAGER'] = true;
+
+/* Only a session on the schedule can be changed (1.226.7). */
+$r = BFTD_Schedule::set_exception($student, 'nonsense key', 'cancel', '', '', 'x');
+if (!is_wp_error($r) || isset(BFTD_Schedule::exceptions($student)['nonsense key'])) { echo "FAIL: an unknown session key was stored\n"; $fail++; }
+else echo "An unknown session key is refused: correct\n";
+
+/* "Kept here" is never taken from the form, and a length is one a day holds (1.226.7). */
+BFTD_Schedule::save_rules($student, array(array('day' => '1', 'time' => '09:00', 'minutes' => 99999, 'from' => '2026-03-02', 'repeat' => 'weekly', 'local' => 1)));
+$saved = BFTD_Schedule::rules($student);
+$last = end($saved);
+if (!empty($last['local']) || 600 < (int) $last['minutes']) { echo "FAIL: posted local flag or unbounded minutes kept: " . json_encode($last) . "\n"; $fail++; }
+else echo "The form cannot mark a booking local, and minutes are bounded: correct\n";
 
 echo $fail ? "\nFAIL\n" : "\nPASS\n";
 exit($fail ? 1 : 0);

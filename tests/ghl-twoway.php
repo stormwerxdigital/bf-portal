@@ -279,7 +279,7 @@ check(array() === puts_for('R6') && array() === $log['rows'][0]['written'], 'the
 check('+447700900123' === BFTD_GHL::phone('+44 7700 900123') && '+17786758433' === BFTD_GHL::phone('1 778 675 8433') && 'ext 12' === BFTD_GHL::phone('ext 12'), 'an international number keeps its country, and what is not a number is left alone');
 unset($GLOBALS['LINKS'][14], $GLOBALS['LINKS'][15], $GLOBALS['RECORDS']['R4'], $GLOBALS['RECORDS']['R6']);
 
-/* ---- caregivers, added by themselves ---- */
+/* ---- caregivers: offered, never added by themselves (owner's decision, 1.226.7) ---- */
 $GLOBALS['USERS'] = array(300 => array('email' => 'pat@example.test', 'login' => 'pat'), 301 => array('email' => 'staff@example.test', 'login' => 's', 'staff' => true));
 $GLOBALS['CONTACTS'] = array(
   'C1' => array('firstName' => 'Nova', 'lastName' => 'New', 'email' => 'nova@example.test', 'tags' => array('primary parent')),
@@ -291,20 +291,25 @@ $GLOBALS['RECORDS']['R1']['rel'] = array(
 );
 $GLOBALS['MAIL'] = 0;
 $log = BFTD_GHL::sync();
+check(array() === $log['rows'][0]['added'] && array() === BFTD_CPT::client_ids(11) && 0 === count($GLOBALS['INSERTED'] ?? array()),
+  'the sync links nobody and makes no account, got ' . json_encode($log['rows'][0]['added']));
+check(2 === $log['rows'][0]['offers'] && 2 === count(BFTD_GHL::offers_for(11)), 'each contact with an email is offered instead, and the log counts them');
+check(2 === (int) get_option(BFTD_GHL::WAITING, 0), 'and the number waiting is kept for the notice');
+check(2 === count(BFTD_GHL::auto_add(11)) && array() === BFTD_GHL::auto_add(11)['done'], 'auto_add does nothing unless a practice turns it on');
+// A manager approves each one.
+$r = BFTD_GHL::accept(11, array('c:C1', 'c:C2'));
 $clients = BFTD_CPT::client_ids(11);
-check(2 === count($log['rows'][0]['added']), 'each contact with an email is added at the sync, got ' . json_encode($log['rows'][0]['added']));
-check(in_array(300, $clients, true) && 1 === count($GLOBALS['INSERTED']) && 'nova@example.test' === $GLOBALS['INSERTED'][0]['user_email'], 'an existing account is linked, and one is made for a contact with none');
+check(2 === count($r['done']) && in_array(300, $clients, true) && 1 === count($GLOBALS['INSERTED']) && 'nova@example.test' === $GLOBALS['INSERTED'][0]['user_email'], 'approved, an existing account is linked, and one is made for a contact with none');
 check(0 === $GLOBALS['MAIL'], 'with no email sent');
 check(!empty($GLOBALS['UMETA'][300]['_bftd_quiet_11']) && !empty($GLOBALS['UMETA'][500]['_bftd_quiet_11']), 'and each is marked quiet, so publishing the student does not welcome them later');
-// Added before 1.185, with nothing marked: the next sync marks them, unless already welcomed.
 $GLOBALS['UMETA'] = array();
 BFTD_GHL::sync();
-check(in_array(500, BFTD_CPT::client_ids(11), true) && !empty($GLOBALS['UMETA'][500]['_bftd_quiet_11']), 'caregivers added before this are marked quiet at the next sync');
+check(!empty($GLOBALS['UMETA'][500]['_bftd_quiet_11']), 'caregivers approved before are marked quiet at the next sync');
 $GLOBALS['UMETA'] = array(500 => array('_bftd_welcomed_11' => '2026-11-01 10:00:00'));
 BFTD_GHL::sync();
 check(empty($GLOBALS['UMETA'][500]['_bftd_quiet_11']), 'but not one who was already welcomed');
 check(BFTD_CPT::primary_client_id(11) === 500, 'the contact tagged primary parent becomes the client, as there was none');
-check(2 === count($clients), 'a contact with no email is not added');
+check(2 === count($clients), 'a contact with no email is not offered or added');
 delete_post_meta(11, BFTD_CPT::CLIENT_KEY, 300);
 $log = BFTD_GHL::sync();
 check(!in_array(300, BFTD_CPT::client_ids(11), true) && array() === $log['rows'][0]['added'], 'someone removed here is not added again by the next sync');

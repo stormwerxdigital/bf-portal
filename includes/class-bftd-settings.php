@@ -223,6 +223,19 @@ class BFTD_Settings {
 		// Re-granting capabilities is an administrator's job. A manager who
 		// could rewrite every role's capability set could grant themselves the
 		// tier above, which is the one thing the ladder exists to prevent.
+		// Whether deleting the plugin deletes the portal's data (1.226.7). An
+		// administrator's choice only, and off unless ticked.
+		if ( 'uninstall' === $tab ) {
+			if ( ! current_user_can( 'manage_options' ) ) return;
+			$on = ! empty( $_POST['bftd_delete_data'] );
+			update_option( BFTD_Privacy_Tools::DELETE_OPTION, $on ? 1 : 0, false );
+			BFTD_Audit::log( 'settings_updated', array( 'summary' => $on
+				? 'Deleting the plugin will now delete all portal data.'
+				: 'Deleting the plugin will keep the portal data.' ) );
+			add_settings_error( 'bftd_settings', 'uninstall', 'Saved.', 'updated' );
+			return;
+		}
+
 		if ( 'perms' === $tab ) {
 			if ( ! current_user_can( 'manage_options' ) ) {
 				add_settings_error( 'bftd_settings', 'perms', 'Only an Administrator can repair role capabilities.', 'error' );
@@ -695,9 +708,10 @@ class BFTD_Settings {
 		// Keep linked students in step now, rather than at the next hourly sync (1.175).
 		if ( ! empty( $_POST['bftd_ghl_sync'] ) ) {
 			$log = BFTD_GHL::sync();
-			add_settings_error( 'bftd_settings', 'sync', $log['ok']
+			// Core prints a settings notice as HTML, and these carry names from GoHighLevel (1.226.7).
+			add_settings_error( 'bftd_settings', 'sync', esc_html( $log['ok']
 				? 'Synced ' . count( $log['rows'] ) . ' linked ' . ( 1 === count( $log['rows'] ) ? 'student' : 'students' ) . '. What changed is listed below.'
-				: 'GoHighLevel did not answer: ' . $log['error'], $log['ok'] ? 'updated' : 'error' );
+				: 'GoHighLevel did not answer: ' . $log['error'] ), $log['ok'] ? 'updated' : 'error' );
 			return true;
 		}
 		// Every current or pending GoHighLevel student with no student here,
@@ -711,7 +725,7 @@ class BFTD_Settings {
 		}
 		$ghl = BFTD_GHL::students();
 		if ( ! $ghl['ok'] ) {
-			add_settings_error( 'bftd_settings', 'link', 'GoHighLevel did not answer, so nothing was linked: ' . $ghl['error'], 'error' );
+			add_settings_error( 'bftd_settings', 'link', esc_html( 'GoHighLevel did not answer, so nothing was linked: ' . $ghl['error'] ), 'error' );
 			return false;
 		}
 
@@ -743,17 +757,19 @@ class BFTD_Settings {
 				'summary' => $rows[ $sid ]['name'] . ' was linked to GoHighLevel student ' . $ghl['records'][ $rid ]['name'] . '.' ) );
 			$done++;
 		}
-		if ( $refused ) add_settings_error( 'bftd_settings', 'link_refused', 'Not linked: ' . implode( '; ', $refused ) . '.', 'error' );
+		// Core prints a settings notice as HTML, and these carry names from GoHighLevel (1.226.7).
+		if ( $refused ) add_settings_error( 'bftd_settings', 'link_refused', esc_html( 'Not linked: ' . implode( '; ', $refused ) . '.' ), 'error' );
 		add_settings_error( 'bftd_settings', 'link_done', $done . ' ' . ( 1 === $done ? 'change' : 'changes' ) . ' saved.', 'updated' );
 		// Newly linked students made the same as GoHighLevel now, their
 		// caregivers with them, rather than at the next hourly sync (1.180).
 		if ( $newly ) {
 			$log   = BFTD_GHL::sync();
+			// Offered rather than added since 1.226.7: they wait for approval.
 			$added = 0;
-			foreach ( $log['rows'] as $r ) $added += count( $r['added'] ?? array() );
-			add_settings_error( 'bftd_settings', 'link_sync', $log['ok']
-				? 'Synced with GoHighLevel. ' . $added . ' ' . ( 1 === $added ? 'caregiver' : 'caregivers' ) . ' added, with no email. What changed is listed below.'
-				: 'Linked, but GoHighLevel did not answer the sync: ' . $log['error'], $log['ok'] ? 'updated' : 'error' );
+			foreach ( $log['rows'] as $r ) $added += (int) ( $r['offers'] ?? 0 );
+			add_settings_error( 'bftd_settings', 'link_sync', esc_html( $log['ok']
+				? 'Synced with GoHighLevel. ' . $added . ' ' . ( 1 === $added ? 'caregiver or tutor waits' : 'caregivers and tutors wait' ) . ' for approval on the Caregivers and tutors tab. What changed is listed below.'
+				: 'Linked, but GoHighLevel did not answer the sync: ' . $log['error'] ), $log['ok'] ? 'updated' : 'error' );
 		}
 		return true;
 	}
@@ -835,8 +851,8 @@ class BFTD_Settings {
 		<p>Every field of a linked student is kept the same here and in GoHighLevel, status included, and a field added to
 			students in GoHighLevel is added here by itself. A change here is sent when the student is saved; a change in GoHighLevel
 			arrives at the hourly sync. If a field changed in both, the later change wins. When a student is first linked, what
-			GoHighLevel already has stands, and only its blanks are filled from here. Its caregivers in GoHighLevel are added at
-			the same time, with no email.</p>
+			GoHighLevel already has stands, and only its blanks are filled from here. Its caregivers in GoHighLevel are offered on
+			the Caregivers and tutors tab, for a manager to approve one by one; nobody is added by themselves.</p>
 		<?php if ( BFTD_Roles::can_manage() ) : ?>
 			<p><button class="button" name="bftd_ghl_sync" value="1">Sync linked students now</button></p>
 		<?php endif; ?>
@@ -879,7 +895,7 @@ class BFTD_Settings {
 		}
 		if ( ! empty( $_POST['bftd_ghl_sync'] ) ) {
 			$log = BFTD_GHL::sync();
-			add_settings_error( 'bftd_settings', 'sync', $log['ok'] ? 'Read GoHighLevel again.' : 'GoHighLevel did not answer: ' . $log['error'], $log['ok'] ? 'updated' : 'error' );
+			add_settings_error( 'bftd_settings', 'sync', esc_html( $log['ok'] ? 'Read GoHighLevel again.' : 'GoHighLevel did not answer: ' . $log['error'] ), $log['ok'] ? 'updated' : 'error' );
 			return false;
 		}
 		$add  = isset( $_POST['bftd_offer'] ) ? (array) wp_unslash( $_POST['bftd_offer'] ) : array();
@@ -906,10 +922,12 @@ class BFTD_Settings {
 			foreach ( $r['done'] as $d ) $done[] = $d . ' for ' . get_the_title( $sid );
 			foreach ( $r['failed'] as $f ) $failed[] = $f . ' for ' . get_the_title( $sid );
 		}
-		if ( $done )   add_settings_error( 'bftd_settings', 'family_done', 'Added ' . implode( '; ', $done ) . '. No email was sent.', 'updated' );
-		if ( $failed ) add_settings_error( 'bftd_settings', 'family_failed', 'Not added: ' . implode( '; ', $failed ) . '.', 'error' );
+		// Core prints a settings notice as HTML, and these carry names from GoHighLevel (1.226.7).
+		if ( $done )   add_settings_error( 'bftd_settings', 'family_done', esc_html( 'Added ' . implode( '; ', $done ) . '. No email was sent.' ), 'updated' );
+		if ( $failed ) add_settings_error( 'bftd_settings', 'family_failed', esc_html( 'Not added: ' . implode( '; ', $failed ) . '.' ), 'error' );
 		if ( $hidden ) add_settings_error( 'bftd_settings', 'family_hidden', $hidden . ' ' . ( 1 === $hidden ? 'offer' : 'offers' ) . ' hidden.', 'updated' );
 		if ( ! $done && ! $failed && ! $hidden && ! $back ) add_settings_error( 'bftd_settings', 'family_none', 'Nothing was ticked, so nothing changed.', 'updated' );
+		if ( $done || $hidden || $back ) BFTD_GHL::count_waiting();   // the notice's number (1.226.7)
 		return false;
 	}
 
@@ -943,10 +961,10 @@ class BFTD_Settings {
 		);
 		?>
 		<p class="bftd-lede">The people GoHighLevel links to each linked student. Parents, caregivers and teachers are GoHighLevel's
-			contacts on the student, and are added by themselves when the student is linked and at each hourly sync, with no email.
-			Anyone listed here is one who was not: a tutor (a GoHighLevel user who owns or follows the student record, matched to a
-			staff account here by email), or a caregiver removed here since, who is not added again unless you tick them. Nothing
-			changes in GoHighLevel.</p>
+			contacts on the student. Nobody is added by themselves (1.226.7): each caregiver and each tutor (a GoHighLevel user who
+			owns or follows the student record, matched to a staff account here by email) waits here until you tick them, and is
+			added with no email. Check that the email belongs to the person before you approve: approving gives that account the
+			child's reports. Nothing changes in GoHighLevel.</p>
 		<p><?php echo esc_html( count( $linked ) ); ?> linked students, <?php echo esc_html( $waiting ); ?> <?php echo 1 === $waiting ? 'person' : 'people'; ?> to add.
 			Read from GoHighLevel every hour.
 			<?php if ( $may ) : ?><button class="button-link" name="bftd_ghl_sync" value="1">Read GoHighLevel again</button><?php endif; ?></p>
@@ -1463,6 +1481,14 @@ class BFTD_Settings {
 					<button class="button button-primary">Repair capabilities</button>
 					<span class="description" style="margin-left:10px;">Re-applies every grant. Safe to run at any time; nothing else changes.</span>
 				</form>
+				<form method="post" style="margin-top:18px;">
+					<?php wp_nonce_field( 'bftd_save_settings', 'bftd_settings_nonce' ); ?>
+					<input type="hidden" name="tab" value="uninstall">
+					<label><input type="checkbox" name="bftd_delete_data" value="1" <?php checked( (bool) get_option( BFTD_Privacy_Tools::DELETE_OPTION ) ); ?>>
+						Delete all portal data when the plugin is deleted</label>
+					<button class="button">Save</button>
+					<p class="description">Off, deleting the plugin keeps every student, report, conversation and log entry, so it can be put back. On, they are removed for good. Deactivating never deletes anything.</p>
+				</form>
 			<?php else : ?>
 				<p class="description" style="margin-top:18px;">Repairing capabilities is an Administrator's job.</p>
 			<?php endif; ?>
@@ -1480,7 +1506,7 @@ class BFTD_Settings {
 	private static function render_report() {
 		global $wp_version;
 
-		$who   = isset( $_GET['who'] ) ? (int) $_GET['who'] : 0;
+		$who   = self::checkable_who();
 		$lines = array();
 
 		$lines[] = 'Brilliant Futures Dashboard: permission report';
@@ -1603,8 +1629,22 @@ class BFTD_Settings {
 	 * user_can(), the same call every screen makes, so what it reports is what
 	 * WordPress will do rather than what we believe it should.
 	 */
+	/**
+	 * The person ?who= names, if they are somebody this screen offers: staff
+	 * (1.226.7). Any user id used to work, so the report would print a
+	 * family's email address and roles for anybody who typed one in.
+	 * Administrators can still check anyone.
+	 */
+	private static function checkable_who() {
+		$who = isset( $_GET['who'] ) ? absint( $_GET['who'] ) : 0;
+		if ( ! $who || current_user_can( 'manage_options' ) ) return $who;
+		$u = get_userdata( $who );
+		$staff = array( BFTD_Roles::TUTOR_ROLE, BFTD_Roles::MANAGER_ROLE, BFTD_Roles::SENIOR_ROLE, 'administrator' );
+		return ( $u && array_intersect( (array) $u->roles, $staff ) ) ? $who : 0;
+	}
+
 	private static function render_person_check() {
-		$who = isset( $_GET['who'] ) ? (int) $_GET['who'] : 0;
+		$who = self::checkable_who();
 		$staff = get_users( array(
 			'role__in' => array( BFTD_Roles::TUTOR_ROLE, BFTD_Roles::MANAGER_ROLE, BFTD_Roles::SENIOR_ROLE, 'administrator' ),
 			'orderby'  => 'display_name',

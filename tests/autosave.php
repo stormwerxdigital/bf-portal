@@ -67,7 +67,7 @@ class BFTD_Fields {
 }
 class BFTD_MetaBoxes {
   public static function save_fields($post_id,$post){
-    $GLOBALS['SAVED']++; $GLOBALS['SAVED_WITH']=$_POST;
+    $GLOBALS['SAVED']++; $GLOBALS['SAVED_WITH']=$_POST; $GLOBALS['SAVED_BY'] = 9 === get_current_user_id() ? 'tutor' : 'other';
     $GLOBALS['QUIET_DURING_SAVE'] = BFTD_Audit::$quiet;
     BFTD_Audit::log('section_updated');
   }
@@ -322,6 +322,26 @@ check(!method_exists('BFTD_Autosave', 'ajax_restore') && !method_exists('BFTD_Au
   'there is no offer to put changes back, and no way to throw the draft away unseen');
 check(false === BFTD_Autosave::overlay(mkpost(62, 'publish', gmdate('Y-m-d H:i:s', time() + 60))),
   'a published record with no newer draft opens as it is');
+
+/* A tutor's draft drawn on a manager's screen is replayed as the tutor
+   (1.226.7). Replayed as the manager, fields the tutor may not change were
+   applied with the manager's rank and committed by their next Update. */
+if (!function_exists('wp_set_current_user')) { function wp_set_current_user($id){ $GLOBALS['CURRENT'] = (int) $id; } }
+if (!function_exists('user_can')) { function user_can($u,$c,$o=null){ return !in_array((int) $u, $GLOBALS['CANNOT'] ?? array(), true); } }
+if (!function_exists('delete_transient')) { function delete_transient($k){ return true; } }
+$GLOBALS['CURRENT'] = 3;   // the manager opening it
+mkpost(63, 'publish', '2026-09-17 10:00:00');
+$GLOBALS['META'][63][BFTD_Autosave::KEY] = array('at' => time(), 'by' => 9, 'fields' => array('bftd' => array('student' => array('rate' => '1'))));
+$was_saved = $GLOBALS['SAVED'];
+BFTD_Autosave::overlay($GLOBALS['POSTS'][63]);
+check($GLOBALS['SAVED'] === $was_saved + 1 && 'tutor' === ($GLOBALS['SAVED_BY'] ?? '') , 'a tutor draft is drawn by running the save as the tutor who typed it');
+check(3 === get_current_user_id(), 'and the screen goes back to the manager afterwards');
+$GLOBALS['CANNOT'] = array(9);
+$was_saved = $GLOBALS['SAVED'];
+check(false === BFTD_Autosave::overlay($GLOBALS['POSTS'][63]) && $GLOBALS['SAVED'] === $was_saved, 'a draft by somebody who can no longer edit the record is not drawn');
+$GLOBALS['CANNOT'] = array();
+BFTD_Autosave::$dry = false;
+$GLOBALS['CURRENT'] = 7;
 
 /* ---- a save by a person clears it ---- */
 $_POST = array('post_id'=>5,'bftd'=>array('x'=>array('y'=>'z')));

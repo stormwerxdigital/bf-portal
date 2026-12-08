@@ -270,6 +270,16 @@ class BFTD_MetaBoxes {
 		$primary    = BFTD_CPT::primary_client_id( $post->ID );
 		$staff      = BFTD_CPT::staff_ids( $post->ID );
 		$can_assign = BFTD_Roles::can_manage();
+		/*
+		 * Who a family is, and who can see a child, is a manager's to change
+		 * (1.226.7). Every tutor used to be handed the whole client list here
+		 * (names, email addresses, logins, as search data in the page) and
+		 * could link any family to their student. A tutor now sees the people
+		 * already linked, read-only.
+		 */
+		$client_pool = $can_assign
+			? get_users( array( 'role__in' => array( BFTD_Roles::CLIENT_ROLE ), 'orderby' => 'display_name' ) )
+			: ( $clients || $primary ? get_users( array( 'include' => array_unique( array_merge( $clients, $primary ? array( $primary ) : array() ) ), 'orderby' => 'display_name' ) ) : array() );
 		?>
 		<div class="bftd-box">
 			<div class="bftd-field">
@@ -277,11 +287,11 @@ class BFTD_MetaBoxes {
 				<?php
 				self::assign_field(
 					'bftd_client_primary',
-					get_users( array( 'role__in' => array( BFTD_Roles::CLIENT_ROLE ), 'orderby' => 'display_name' ) ),
+					$client_pool,
 					$primary ? array( $primary ) : array(),
 					'Nobody yet.',
 					'The person the practice deals with, and the one the invoice goes to. One only. Whoever is named here is given access to the portal as well, so they do not also have to be added below.',
-					true,
+					$can_assign,
 					function ( $u ) { return BFTD_Roles::relationship( $u->ID ); },
 					1
 				);
@@ -292,13 +302,14 @@ class BFTD_MetaBoxes {
 				<?php
 				self::assign_field(
 					'bftd_clients',
-					get_users( array( 'role__in' => array( BFTD_Roles::CLIENT_ROLE ), 'orderby' => 'display_name' ) ),
+					$client_pool,
 					$clients,
 					'Nobody linked yet.',
 					'Parents, guardians, teachers and anyone else responsible for this student. Everyone listed sees the same portal and the same conversations.'
-						// Adding an account is manager and above (1.147); a tutor links existing ones.
-						. ( current_user_can( 'create_users' ) ? ' <a href="' . esc_url( admin_url( 'user-new.php' ) ) . '">Add an account</a>.' : '' ),
-					true,
+						// Adding an account is manager and above (1.147); so is linking one (1.226.7).
+						. ( current_user_can( 'create_users' ) ? ' <a href="' . esc_url( admin_url( 'user-new.php' ) ) . '">Add an account</a>.' : '' )
+						. ( $can_assign ? '' : ' A manager links caregivers.' ),
+					$can_assign,
 					function ( $u ) { return BFTD_Roles::relationship( $u->ID ); }
 				);
 				?>
@@ -500,11 +511,14 @@ class BFTD_MetaBoxes {
 				'in_person' => 'In person',
 				'both'      => 'Both',
 			) ),
-			'lessons_bank' => array( 'type' => 'number', 'label' => 'Sessions purchased' ),
+			// The three money fields are a manager's (1.226.7): a tutor raising
+			// Sessions purchased recorded a purchase nobody made, and the rate
+			// and who pays go straight onto invoices and school bills.
+			'lessons_bank' => array( 'type' => 'number', 'label' => 'Sessions purchased', 'min' => '0', 'max' => '1000', 'edit_rank' => 2 ),
 			// Who pays (Karl, 1.218): a school pays only for the students set to it.
-			'paid_by'      => array( 'type' => 'select', 'label' => 'Paid by', 'default' => 'family', 'options' => array( 'family' => 'Family', 'school' => 'Their school', 'government' => 'Government funding' ) ),
+			'paid_by'      => array( 'type' => 'select', 'label' => 'Paid by', 'default' => 'family', 'options' => array( 'family' => 'Family', 'school' => 'Their school', 'government' => 'Government funding' ), 'edit_rank' => 2 ),
 			// What the family pays for each session (Karl, 1.217.5).
-			'rate'         => array( 'type' => 'number', 'label' => 'Rate per session, $', 'step' => '0.01', 'min' => '0' ),
+			'rate'         => array( 'type' => 'number', 'label' => 'Rate per session, $', 'step' => '0.01', 'min' => '0', 'max' => '10000', 'edit_rank' => 2 ),
 			// How often they come, for forecasting Attending to (Karl, 1.214).
 			'per_week'     => array( 'type' => 'select', 'label' => 'Sessions per week', 'default' => '2', 'options' => array( '1' => '1 a week', '2' => '2 a week', '3' => '3 a week', '4' => '4 a week', '5' => '5 a week' ) ),
 			'join_url'     => array( 'type' => 'text',   'label' => 'Joining link' ),
@@ -1798,9 +1812,20 @@ class BFTD_MetaBoxes {
 				continue;
 			}
 
+			// A field above this person's rank is left as it was, the same
+			// rule the report sections follow (1.226.7). The screen shows it
+			// read-only; a hand-posted value is ignored.
+			if ( ! BFTD_Fields::may_edit( $field ) ) {
+				$after[ $key ] = $before[ $key ];
+				continue;
+			}
+
 			// What is on the record, so a select can keep a value its option
 			// list no longer offers instead of being reset to the first one.
 			$field['stored'] = $before[ $key ];
+			// A work sample this field already holds may stay on it (1.226.7).
+			BFTD_Fields::$attach_record = (int) $post_id;
+			BFTD_Fields::$attach_kept   = BFTD_Fields::attachment_ids_in( $before[ $key ], $field );
 			$after[ $key ]  = BFTD_Fields::sanitize_value( $posted[ $key ], $field );
 			update_post_meta( $post_id, BFTD_Schema::meta_key( $group, $key ), $after[ $key ] );
 		}
@@ -1854,6 +1879,9 @@ class BFTD_MetaBoxes {
 
 		$raw    = (array) wp_unslash( $_POST['bftd_rows'][ $group ][ $key ] );
 		$before = get_post_meta( $post_id, BFTD_Schema::meta_key( $group, $key ), true );
+		// Work samples these rows already hold may stay on them (1.226.7).
+		BFTD_Fields::$attach_record = (int) $post_id;
+		BFTD_Fields::$attach_kept   = BFTD_Fields::attachment_ids_in( $before, array( 'type' => 'rows', 'columns' => $columns ) );
 		$after  = BFTD_Fields::sanitize_rows( $raw, $columns );
 		update_post_meta( $post_id, BFTD_Schema::meta_key( $group, $key ), $after );
 
@@ -1888,7 +1916,9 @@ class BFTD_MetaBoxes {
 		// record still gets its creator below.
 		if ( ! self::carried( 'bftd_report_staff' ) && ! $never_set ) return;
 		$after = isset( $_POST['bftd_report_staff'] ) ? array_map( 'absint', (array) wp_unslash( $_POST['bftd_report_staff'] ) ) : array();
-		$after = array_values( array_unique( array_filter( $after ) ) );
+		// Staff only (1.226.7): any user id was taken, so a family account or
+		// a stranger could be given a report to open.
+		$after = array_values( array_unique( array_filter( array_filter( $after ), array( 'BFTD_Roles', 'is_staff' ) ) ) );
 
 		if ( $never_set ) {
 			$creator = get_current_user_id();
@@ -2223,7 +2253,10 @@ class BFTD_MetaBoxes {
 		// is a billing contact who cannot open the portal, and nothing on
 		// the screen says so.
 		$primary = 0;
-		if ( self::carried( 'bftd_client_primary' ) ) {
+		// Only a manager changes who the family is (1.226.7); anybody else's
+		// save leaves the client and the caregivers exactly as they were.
+		$may_family = BFTD_Roles::can_manage();
+		if ( $may_family && self::carried( 'bftd_client_primary' ) ) {
 			$posted  = array_values( array_filter( array_map( 'absint', (array) wp_unslash( $_POST['bftd_client_primary'] ?? array() ) ) ) );
 			$primary = $posted && self::is_client_id( $posted[0] ) ? (int) $posted[0] : 0;
 		} else {
@@ -2253,6 +2286,7 @@ class BFTD_MetaBoxes {
 			// as "unassign everyone" would silently strip a student's tutors
 			// the first time a plain tutor saved the record.
 			if ( BFTD_CPT::STAFF_KEY === $meta_key && ! BFTD_Roles::can_manage() ) continue;
+			if ( BFTD_CPT::CLIENT_KEY === $meta_key && ! $may_family ) continue;   // (1.226.7)
 
 			// And a list the form did not carry is left as it is.
 			if ( ! self::carried( $field ) ) continue;

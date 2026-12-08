@@ -368,6 +368,11 @@ class BFTD_Items {
 			$before = self::all( $student_id, $list );
 			$rows   = isset( $posted[ $list ] ) ? (array) $posted[ $list ] : array();
 			$after  = array();
+			// The family's tick is theirs (1.226.7). It comes from what is
+			// stored for that item, never from the form, so staff cannot post
+			// a "checked by" for somebody who did not check it.
+			$stored = array();
+			foreach ( (array) $before as $b ) if ( is_array( $b ) && ! empty( $b['id'] ) ) $stored[ (string) $b['id'] ] = $b;
 
 			foreach ( $rows as $row ) {
 				if ( ! is_array( $row ) ) continue;
@@ -379,6 +384,24 @@ class BFTD_Items {
 
 				$section = isset( $row['section'] ) ? sanitize_key( str_replace( '_', '-', $row['section'] ) ) : '';
 				if ( $section && ! BFTD_Schema::section( $section ) ) $section = '';
+
+				// Completing an item is a staff act, so it is stamped with who
+				// did it and when, here; a posted name and time are ignored (1.226.7).
+				$old  = isset( $stored[ $id ] ) ? $stored[ $id ] : array();
+				$conf = ! empty( $row['confirmed'] );
+				$row['checked']    = ! empty( $old['checked'] );
+				$row['checked_by'] = $old['checked_by'] ?? 0;
+				$row['checked_at'] = $old['checked_at'] ?? '';
+				if ( $conf && ! empty( $old['confirmed'] ) ) {
+					$row['confirmed_by'] = $old['confirmed_by'] ?? 0;
+					$row['confirmed_at'] = $old['confirmed_at'] ?? '';
+				} elseif ( $conf ) {
+					$row['confirmed_by'] = get_current_user_id();
+					$row['confirmed_at'] = BFTD_Time::mysql();
+				} else {
+					$row['confirmed_by'] = 0;
+					$row['confirmed_at'] = '';
+				}
 
 				$after[] = array(
 					'id'           => $id,

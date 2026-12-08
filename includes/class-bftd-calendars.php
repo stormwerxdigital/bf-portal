@@ -428,10 +428,11 @@ class BFTD_Calendars {
 
 		$picked = isset( $_POST['bftd_cal'] ) ? (array) wp_unslash( $_POST['bftd_cal'] ) : array();
 		list( $changed, $refused ) = self::save_links( $picked );
-		if ( $refused ) add_settings_error( 'bftd_settings', 'cal_refused', 'Not linked: ' . implode( '; ', $refused ) . '.', 'error' );
+		// Core prints a settings notice as HTML, and these carry names from GoHighLevel (1.226.7).
+		if ( $refused ) add_settings_error( 'bftd_settings', 'cal_refused', esc_html( 'Not linked: ' . implode( '; ', $refused ) . '.' ), 'error' );
 
 		$c = self::check_timezone();
-		add_settings_error( 'bftd_settings', 'tz', self::say( $c ), 'differs' === $c['state'] || 'error' === $c['state'] ? 'error' : 'updated' );
+		add_settings_error( 'bftd_settings', 'tz', esc_html( self::say( $c ) ), 'differs' === $c['state'] || 'error' === $c['state'] ? 'error' : 'updated' );
 		return true;
 	}
 

@@ -18,7 +18,7 @@ function get_current_user_id() { return $GLOBALS['CUR']; }
 function wp_set_current_user($id) { $GLOBALS['CUR'] = $id; $GLOBALS['SWITCHED'] = $id; }
 function user_can($id, $cap) { return 'bftd_administer' === $cap && in_array($GLOBALS['ROLES'][$id] ?? '', array('administrator', 'bftd_senior_manager'), true); }
 function current_user_can($cap) { return user_can(get_current_user_id(), $cap); }
-function get_userdata($id) { if (!isset($GLOBALS['ROLES'][$id])) return false; $u = new stdClass; $u->ID = $id; $u->roles = array($GLOBALS['ROLES'][$id]); $u->display_name = 'User ' . $id; return $u; }
+function get_userdata($id) { if (!isset($GLOBALS['ROLES'][$id])) return false; $u = new stdClass; $u->ID = $id; $u->roles = (array) $GLOBALS['ROLES'][$id]; $u->display_name = 'User ' . $id; return $u; }
 function wp_create_nonce($a) { return 'n-' . $a . '-' . get_current_user_id(); }
 function wp_verify_nonce($n, $a) { return $n === 'n-' . $a . '-' . get_current_user_id(); }
 function get_queried_object_id() { return $GLOBALS['QOBJ']; }
@@ -27,8 +27,10 @@ function wp_unslash($v) { return $v; }
 class BFTD_Roles {
   const ADMIN_CAP = 'bftd_administer';
   public static function is_client($u) { return in_array('bftd_client', (array) $u->roles, true); }
+  public static function is_staff($id) { $u = get_userdata($id); return $u && array_intersect((array) $u->roles, array('administrator', 'bftd_senior_manager', 'bftd_tutor_manager', 'bftd_tutor')); }
+  public static function target_rank($u) { $r = (array) $u->roles; if (in_array('administrator', $r, true) || in_array('editor', $r, true)) return 4; return in_array('bftd_client', $r, true) ? 0 : -1; }
 }
-class BFTD_Dashboard { public static function page_id() { return 99; } public static function url() { return 'https://example.test/portal/'; } }
+class BFTD_Dashboard { public static function page_id() { return $GLOBALS['PAGE'] ?? 99; } public static function url() { return 'https://example.test/portal/'; } }
 // Viewing is logged once per staff member per client per day (1.226.4).
 $GLOBALS['TRANS'] = array(); $GLOBALS['AUDIT'] = array();
 function get_transient($k) { return $GLOBALS['TRANS'][$k] ?? false; }
@@ -74,6 +76,11 @@ $reset(); $GLOBALS['CUR'] = 1; $_GET = array('bftd_view_as' => 5, 'bftd_view_as_
 BFTD_View_As::maybe_switch();
 check(!isset($GLOBALS['SWITCHED']), 'nor one made by another staff member');
 $GLOBALS['QOBJ'] = 7; check(0 === $open(1, 5), 'and it only works on the portal page'); $GLOBALS['QOBJ'] = 99;
+/* An account that is a client and also something more is not a family account (1.226.7). */
+$GLOBALS['ROLES'][8] = array('bftd_client', 'editor');
+check(0 === $open(1, 8) && !isset(BFTD_View_As::row_action(array(), get_userdata(8))['bftd_view_as']), 'a client account that is also an editor cannot be viewed as');
+/* No portal page set is not "any page" (1.226.7). */
+$GLOBALS['PAGE'] = 0; check(0 === $open(1, 5), 'with no portal page set, nothing is viewed as anybody'); $GLOBALS['PAGE'] = 99;
 
 /* ---- recorded (1.226.4) ---- */
 $GLOBALS['TRANS'] = array(); $GLOBALS['AUDIT'] = array();

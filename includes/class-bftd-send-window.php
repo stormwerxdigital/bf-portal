@@ -184,6 +184,13 @@ class BFTD_Send_Window {
 		// One send at a time: a second confirm while the first is still going
 		// would book everything twice and trip GoHighLevel's limit (1.225.2).
 		if ( get_transient( self::LOCK ) ) return false;
+		// Read-then-set let two confirms at the same moment both through; an
+		// option row can only be inserted once, so it settles who sends
+		// (1.226.7). One left behind by a run that died lapses after ten minutes.
+		if ( function_exists( 'add_option' ) && ! add_option( self::LOCK . '_row', time(), '', false ) ) {
+			if ( time() - (int) get_option( self::LOCK . '_row', 0 ) < 10 * MINUTE_IN_SECONDS ) return false;
+			update_option( self::LOCK . '_row', time(), false );
+		}
 		set_transient( self::LOCK, time(), 10 * MINUTE_IN_SECONDS );
 		if ( function_exists( 'set_time_limit' ) ) @set_time_limit( 600 );
 		$p    = self::pending();
@@ -198,6 +205,7 @@ class BFTD_Send_Window {
 		}
 		self::save_pending( $p );
 		delete_transient( self::LOCK );
+		if ( function_exists( 'delete_option' ) ) delete_option( self::LOCK . '_row' );
 		if ( $sent ) {
 			BFTD_Audit::log( 'schedule_sent', array( 'summary' => 'Schedule changes sent to GoHighLevel' . ( $by ? ' by ' . self::name( $by ) : '' ) . ': ' . implode( '; ', $sent ) . '.' ) );
 		}

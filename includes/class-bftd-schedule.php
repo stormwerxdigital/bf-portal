@@ -98,13 +98,16 @@ class BFTD_Schedule {
 		$until = 'weekly' === $repeat ? self::clean_date( isset( $row['until'] ) ? $row['until'] : '' ) : '';
 		if ( $until && $from && $until < $from ) $until = '';
 
+		// A length a day can hold, and a tutor who is staff (1.226.7).
+		$tutor = absint( isset( $row['tutor'] ) ? $row['tutor'] : 0 );
+		if ( $tutor && class_exists( 'BFTD_Roles' ) && ! BFTD_Roles::is_staff( $tutor ) ) $tutor = 0;
 		$rule = array(
 			'id'      => $id,
 			'day'     => $day,
 			'time'    => $time,
-			'minutes' => max( 15, (int) ( isset( $row['minutes'] ) ? $row['minutes'] : 50 ) ),
+			'minutes' => min( 600, max( 15, (int) ( isset( $row['minutes'] ) ? $row['minutes'] : 50 ) ) ),
 			'from'    => $from,
-			'tutor'   => absint( isset( $row['tutor'] ) ? $row['tutor'] : 0 ),
+			'tutor'   => $tutor,
 			'repeat'  => $repeat,
 			'until'   => $until,
 			'type'    => self::clean_type( isset( $row['type'] ) ? $row['type'] : '' ),
@@ -185,10 +188,21 @@ class BFTD_Schedule {
 		foreach ( self::rules( $student_id ) as $r ) $had[ (string) ( $r['id'] ?? '' ) ] = $r;
 		foreach ( (array) $raw as $row ) {
 			$id   = is_array( $row ) && ! empty( $row['id'] ) ? sanitize_text_field( $row['id'] ) : 'r' . wp_generate_password( 8, false, false );
+			// "Kept here, never sent to GoHighLevel" is the system's to set,
+			// never the form's (1.226.7).
+			if ( is_array( $row ) ) unset( $row['local'] );
 			$rule = self::clean_rule( $row, $id );
 			if ( ! $rule ) continue;
 			// The student's form does not carry "kept here"; the saved row does.
 			if ( isset( $had[ $id ] ) && is_array( $had[ $id ] ) && ! empty( $had[ $id ]['local'] ) ) $rule['local'] = 1;
+			// Who teaches a booking is a manager's to change (1.226.7). Anybody
+			// else keeps the saved row's tutor; a new row of theirs is theirs
+			// or the student's own tutor.
+			if ( class_exists( 'BFTD_Roles' ) && get_current_user_id() && ! BFTD_Roles::can_manage() ) {
+				$me = get_current_user_id();
+				if ( isset( $had[ $id ] ) ) $rule['tutor'] = (int) ( $had[ $id ]['tutor'] ?? 0 );
+				elseif ( (int) $rule['tutor'] !== $me ) $rule['tutor'] = 0;
+			}
 			// Only a new booking is turned away for its day: one already
 			// saved is left as it was, rather than vanishing on a later save.
 			$why = isset( $had[ $id ] ) ? '' : self::closed_rule( $rule );
@@ -282,6 +296,22 @@ class BFTD_Schedule {
 	 */
 	public static function set_exception( $student_id, $key, $action, $to_date = '', $to_time = '', $reason = '', $to_minutes = 0, $to_tutor = 0, $override = false ) {
 		$all = self::exceptions( $student_id );
+
+		// Only a session that is really on the schedule, or a change already
+		// filed, can be changed (1.226.7): any key was stored as posted.
+		$key = sanitize_text_field( (string) $key );
+		if ( 'clear' === $action ) {
+			if ( ! isset( $all[ $key ] ) ) return true;
+		} elseif ( '' === $key || ( ! isset( $all[ $key ] ) && ! self::occurrence_at( $student_id, $key ) ) ) {
+			return new WP_Error( 'bftd_no_session', 'That session is not on the schedule.' );
+		}
+		// Another tutor for a session is staff only, and a manager's call
+		// (1.226.7); a tutor moving their own session keeps its tutor.
+		$to_tutor = absint( $to_tutor );
+		if ( $to_tutor && class_exists( 'BFTD_Roles' ) ) {
+			if ( ! BFTD_Roles::is_staff( $to_tutor ) ) $to_tutor = 0;
+			elseif ( get_current_user_id() && ! BFTD_Roles::can_manage() ) $to_tutor = 0;
+		}
 
 		// A session already rescheduled is listed under its new date, but
 		// what decides it is the change filed under its original date. So a
@@ -1196,7 +1226,6 @@ class BFTD_Schedule {
 		// Preview from the posted rules, not the saved ones, so the list
 		// updates before anybody presses save.
 		$posted = isset( $_POST['rules'] ) ? json_decode( wp_unslash( $_POST['rules'] ), true ) : array();
-		$saved  = self::rules( $student_id );
 
 		// The purchased figure may also be mid-edit in the box above, so the
 		// preview is told what it currently says rather than reading the
@@ -1205,10 +1234,21 @@ class BFTD_Schedule {
 			? (int) $_POST['purchased']
 			: null;
 
-		update_post_meta( $student_id, self::RULES_KEY, self::sanitize_preview( $posted ) );
-		$html = self::render_occurrence_list( $student_id, 14, $purchased );
-		$bank = self::bank( $student_id, $purchased );
-		update_post_meta( $student_id, self::RULES_KEY, $saved ); // put it back
+		// Worked out in memory (1.226.7). The preview used to write the typed
+		// rules onto the live record and put them back after, so a save, the
+		// hourly booking run or a family's screen in that gap read rules
+		// nobody had saved, and a second preview could put back the wrong ones.
+		$preview = self::sanitize_preview( $posted );
+		$swap    = function ( $v, $id, $key ) use ( $student_id, $preview ) {
+			return ( (int) $id === $student_id && self::RULES_KEY === $key ) ? array( $preview ) : $v;
+		};
+		add_filter( 'get_post_metadata', $swap, -100, 3 );
+		try {
+			$html = self::render_occurrence_list( $student_id, 14, $purchased );
+			$bank = self::bank( $student_id, $purchased );
+		} finally {
+			remove_filter( 'get_post_metadata', $swap, -100 );
+		}
 
 		wp_send_json_success( array( 'html' => $html, 'bank' => $bank ) );
 	}

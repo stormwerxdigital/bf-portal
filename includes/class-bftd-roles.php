@@ -759,11 +759,35 @@ class BFTD_Roles {
 		$target = get_userdata( $target_id );
 		if ( ! $target ) return $caps;
 
-		if ( ! self::outranks( $user_id, self::rank( $target ) ) ) {
+		if ( ! self::outranks( $user_id, self::target_rank( $target ) ) ) {
 			$caps[] = 'do_not_allow';
 		}
 
 		return $caps;
+	}
+
+	/**
+	 * How high an account sits when somebody wants to act on it (1.226.7).
+	 *
+	 * Its rank, but never below what it can do. An account with no role of
+	 * ours (WordPress's Editor, another plugin's role) ranked -1, below a
+	 * tutor, so a Tutor Manager could edit an Editor, change the email and
+	 * take over an account that can put script on any page. An account that
+	 * can do an administrator's things counts as one; one that manages users
+	 * counts as a manager; and one with no rank here is not ours to touch:
+	 * only an administrator acts on it.
+	 */
+	public static function target_rank( $user ) {
+		$admin = self::role_rank( 'administrator' );
+		foreach ( array( 'manage_options', 'unfiltered_html', 'activate_plugins', 'edit_theme_options' ) as $cap ) {
+			if ( user_can( $user, $cap ) ) return $admin;
+		}
+		$rank = self::rank( $user );
+		if ( $rank < 0 ) return $admin;
+		if ( user_can( $user, 'edit_users' ) || user_can( $user, 'promote_users' ) ) {
+			$rank = max( $rank, self::role_rank( self::MANAGER_ROLE ) );
+		}
+		return $rank;
 	}
 
 	/**

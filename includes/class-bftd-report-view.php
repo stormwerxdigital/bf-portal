@@ -84,10 +84,12 @@ class BFTD_Report_View {
 		$tutor    = self::tutor_name( $report, $student_id, $v );
 
 		// The one result worth seeing first, beside the name (Karl, 1.170).
-		$reading = BFTD_Schema::reading_highlight(
+		// Not when the tutor hid that section from the family: the ring is
+		// the same result in a different place (1.226.7).
+		$reading = BFTD_Fields::is_visible( $report, 'dxsec-3' ) ? BFTD_Schema::reading_highlight(
 			BFTD_Fields::get_section( $report, 'dxsec-3' ),
 			BFTD_Fields::get( $student_id, 'student', 'grade' )
-		);
+		) : null;
 
 		/* ---- hero ---- */
 		?>
@@ -126,7 +128,9 @@ class BFTD_Report_View {
 		// removed both in 1.151. The overview says what needs saying.
 
 		/* ---- the overview, open ---- */
-		if ( BFTD_Fields::section_has_content( $report, 'sec-assessment-overview' ) ) {
+		// Hidden from the family means hidden here too (1.226.7).
+		if ( BFTD_Fields::is_visible( $report, 'sec-assessment-overview' )
+			&& BFTD_Fields::section_has_content( $report, 'sec-assessment-overview' ) ) {
 			echo '<div id="dxoverview" style="margin:18px 0 24px">';
 			self::docsec( 'sec-assessment-overview', 'Summary', 'Assessment overview',
 				self::body_html( $report, 'sec-assessment-overview', $sections['sec-assessment-overview'] ), true,
@@ -448,7 +452,7 @@ class BFTD_Report_View {
 					<span class="msg-b">
 						<span class="msg-h"><b><?php echo esc_html( $m['name'] ); ?></b>
 							<time<?php if ( $m['title'] ) echo ' title="' . esc_attr( $m['title'] ) . '"'; ?>><?php echo esc_html( $m['when'] ); ?></time></span>
-						<div class="msg-t"><?php echo wp_kses_post( wpautop( $m['body'] ) ); ?></div>
+						<div class="msg-t"><?php echo ( class_exists( 'BFTD_Threads' ) ? BFTD_Threads::message_html( $m['body'] ) : wp_kses_post( wpautop( $m['body'] ) ) ); ?></div>
 					</span>
 				</div>
 			<?php endforeach; endif; ?>
@@ -696,6 +700,9 @@ class BFTD_Report_View {
 		ob_start();
 		foreach ( $sections as $id => $section ) {
 			if ( empty( $section['card'] ) ) continue;
+			// A section hidden from the family has no card either; the card
+			// is its score in a smaller box (1.226.7).
+			if ( ! BFTD_Fields::is_visible( $report, $id ) ) continue;
 			$v = BFTD_Fields::get_section( $report, $id );
 			$section = BFTD_Schema::card_section( $id, $section, $v );
 
@@ -862,12 +869,13 @@ class BFTD_Report_View {
 		// through three activities, or three skills in one activity; saying
 		// "eighteen skills introduced" because eighteen activities were run is
 		// telling a family something nobody measured.
-		$grid   = BFTD_Derived::skills( $report );
+		// Neither tile when its section is hidden from the family (1.226.7).
+		$grid   = BFTD_Fields::is_visible( $report, 'sec-activity-map' ) ? BFTD_Derived::skills( $report ) : array();
 		$skills = empty( $grid['rows'] ) ? 0 : count( $grid['rows'] );
 
 		// The reading log, read off the activities the lessons used, the same
 		// way the table further down the page is.
-		$texts = BFTD_Derived::texts( $report );
+		$texts = BFTD_Fields::is_visible( $report, 'sec-texts-read' ) ? BFTD_Derived::texts( $report ) : array();
 		$top   = '';
 		foreach ( $texts as $t ) {
 			// "Level 1", not "1", the same as every other place a text's
@@ -905,12 +913,17 @@ class BFTD_Report_View {
 	 */
 	private static function jump( $report, $sections ) {
 		$links = array();
+		// Only sections the family is shown: a link to a hidden one names it
+		// and jumps to nothing (1.226.7).
+		$has = function ( $id ) use ( $report, $sections ) {
+			return isset( $sections[ $id ] ) && BFTD_Fields::is_visible( $report, $id ) && BFTD_Fields::section_has_content( $report, $id );
+		};
 		// In the order they appear on the page. A jump strip that lists them
 		// in a different order is a map of somewhere else.
-		if ( isset( $sections['sec-attendance'] ) && BFTD_Fields::section_has_content( $report, 'sec-attendance' ) ) $links['attend'] = 'Attendance';
-		if ( isset( $sections['sec-progress-overview'] ) && BFTD_Fields::section_has_content( $report, 'sec-progress-overview' ) ) $links['overview'] = 'Reading level';
-		if ( isset( $sections['sec-activity-map'] ) && BFTD_Fields::section_has_content( $report, 'sec-activity-map' ) ) $links['cover'] = 'Skills we\'re building';
-		if ( isset( $sections['sec-texts-read'] ) && BFTD_Fields::section_has_content( $report, 'sec-texts-read' ) ) $links['texts'] = 'What we have read so far';
+		if ( $has( 'sec-attendance' ) ) $links['attend'] = 'Attendance';
+		if ( $has( 'sec-progress-overview' ) ) $links['overview'] = 'Reading level';
+		if ( $has( 'sec-activity-map' ) ) $links['cover'] = 'Skills we\'re building';
+		if ( $has( 'sec-texts-read' ) ) $links['texts'] = 'What we have read so far';
 		if ( BFTD_Derived::matrices( $report ) ) $links['matrices'] = 'Morphology matrices studied';
 		$links['docs'] = 'Report sections';
 		$sessions = BFTD_CPT::sessions_for( $report );
@@ -1055,7 +1068,7 @@ class BFTD_Report_View {
 		// the instructional plan above its list (Karl, 1.224.0).
 		$lead = ! empty( $section['lead_fields'] ) ? (array) $section['lead_fields'] : array();
 		foreach ( $lead as $lk ) {
-			if ( isset( $section['fields'][ $lk ] ) && BFTD_Fields::has_value( $values[ $lk ] ?? '' ) ) BFTD_Dashboard::report_field( $lk, $section['fields'][ $lk ], $values[ $lk ] );
+			if ( isset( $section['fields'][ $lk ] ) && BFTD_Fields::has_value( $values[ $lk ] ?? '' ) ) BFTD_Dashboard::report_field( $lk, $section['fields'][ $lk ], $values[ $lk ], (int) $report );
 		}
 
 		// Two lists drawn side by side as one table (Strengths | Weaknesses).
@@ -1132,7 +1145,7 @@ class BFTD_Report_View {
 				if ( '' === $nm && ! empty( self::$extra['student'] ) ) $nm = trim( (string) self::$extra['student'] );
 				$field['who'] = '' !== $nm ? self::first_name( $nm ) : '';
 			}
-			BFTD_Dashboard::report_field( $key, $field, $value );
+			BFTD_Dashboard::report_field( $key, $field, $value, (int) $report );
 		}
 		if ( ! empty( $section['chart'] ) ) echo BFTD_Dashboard::report_chart( $section['chart'], $report, $id );
 		return ob_get_clean();

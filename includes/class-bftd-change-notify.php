@@ -320,7 +320,8 @@ class BFTD_Change_Notify {
 				array( $user->first_name ? $user->first_name : $user->display_name, get_the_title( $student_id ) ),
 				$message
 			);
-			if ( BFTD_Emails::send_raw( $user->user_email, $subject, $preview, $personal, array( 'post_id' => $post_id, 'student_id' => $student_id ) ) ) {
+			// The template key goes along, so an email switched off is off here too (1.226.7).
+			if ( BFTD_Emails::send_raw( $user->user_email, $subject, $preview, $personal, array( 'post_id' => $post_id, 'student_id' => $student_id, 'key' => self::types()[ $type ]['email'] ) ) ) {
 				$sent++;
 				BFTD_Notices::add( $uid, 'report', $student_id, $post_id, '', $subject, $preview );
 			}

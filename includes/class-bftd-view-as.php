@@ -55,8 +55,19 @@ class BFTD_View_As {
 		), BFTD_Dashboard::url() );
 	}
 
+	/**
+	 * A family account and nothing more (1.226.7). The client role alone was
+	 * the test, so an account that also held staff or administrator powers
+	 * could be "viewed as", which is being signed in as it.
+	 */
+	public static function viewable( $user ) {
+		if ( ! $user || ! BFTD_Roles::is_client( $user ) ) return false;
+		if ( BFTD_Roles::is_staff( $user->ID ) ) return false;
+		return 0 === BFTD_Roles::target_rank( $user );
+	}
+
 	public static function row_action( $actions, $user ) {
-		if ( ! self::may() || ! BFTD_Roles::is_client( $user ) ) return $actions;
+		if ( ! self::may() || ! self::viewable( $user ) ) return $actions;
 		$actions['bftd_view_as'] = '<a href="' . esc_url( self::url( $user->ID ) ) . '" target="_blank" rel="noopener">View as client</a>';
 		return $actions;
 	}
@@ -89,9 +100,11 @@ class BFTD_View_As {
 		if ( ! $viewer || ! self::may( $viewer ) ) return;
 		if ( ! wp_verify_nonce( $nonce, self::ARG . '_' . $client ) ) return;
 		$page = BFTD_Dashboard::page_id();
-		if ( $page && get_queried_object_id() !== $page ) return;
+		// The portal page and nothing else (1.226.7): with no portal page set,
+		// any page on the site was viewed as the client.
+		if ( ! $page || get_queried_object_id() !== $page ) return;
 		$user = get_userdata( $client );
-		if ( ! $user || ! BFTD_Roles::is_client( $user ) ) return;
+		if ( ! $user || ! self::viewable( $user ) ) return;
 
 		self::$viewer     = $viewer;
 		self::$link_nonce = wp_create_nonce( self::ARG . '_' . $client );

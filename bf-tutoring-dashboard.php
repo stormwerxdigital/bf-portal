@@ -5,7 +5,7 @@
  * Primary Branch: main
  * Plugin URI:  https://bftutoring.com
  * Description: The parent portal and the tutor back end for Brilliant Futures Tutoring. Reading diagnostics, living progress reports, lesson records, per-section conversations, a full activity log, and customisable email with send rules.
- * Version:     1.226.6
+ * Version:     1.226.7
  * Author:      Stormwerx Digital
  * Author URI:  https://stormwerxdigital.com
  * Text Domain: bftd
@@ -13,14 +13,14 @@
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'BFTD_VERSION', '1.226.6' );
+define( 'BFTD_VERSION', '1.226.7' );
 define( 'BFTD_PATH', plugin_dir_path( __FILE__ ) );
 define( 'BFTD_URL', plugin_dir_url( __FILE__ ) );
 
 foreach ( array(
 	'time', 'picks', 'schema', 'roles', 'cpt', 'access', 'audit', 'access-log',
 	'emails', 'notices', 'attachments', 'threads', 'fields', 'library', 'skills', 'activities', 'library-view', 'items',
-	'schedule', 'change-notify', 'autosave', 'crm', 'ghl', 'calendars', 'bookings', 'send-window', 'calendar-view', 'attendance', 'schools', 'school-billing', 'invoices', 'privacy', 'session-appt', 'forecast', 'start-appt', 'tutor-notes', 'prefill', 'derived', 'charts', 'sample', 'report-view', 'preview', 'metaboxes', 'brand', 'admin-experience',
+	'schedule', 'change-notify', 'autosave', 'crm', 'ghl', 'calendars', 'bookings', 'send-window', 'calendar-view', 'attendance', 'schools', 'school-billing', 'invoices', 'privacy', 'privacy-tools', 'session-appt', 'forecast', 'start-appt', 'tutor-notes', 'prefill', 'derived', 'charts', 'sample', 'report-view', 'preview', 'metaboxes', 'brand', 'admin-experience',
 	'pay-period', 'stat-holidays', 'pay', 'stat-pay', 'pay-profile', 'accessibility', 'panels', 'welcome', 'deactivate',
 	'availability', 'admin', 'students', 'sessions', 'oversight', 'timecards', 'settings', 'dashboard', 'view-as', 'ajax',
 ) as $file ) {
@@ -30,6 +30,8 @@ foreach ( array(
 register_activation_hook( __FILE__, array( 'BFTD_Roles', 'activate' ) );
 register_activation_hook( __FILE__, array( 'BFTD_Audit', 'install' ) );
 register_activation_hook( __FILE__, 'bftd_create_portal_page' );
+// Its scheduled jobs go with it, rather than firing into a plugin that is off (1.226.7).
+register_deactivation_hook( __FILE__, array( 'BFTD_Privacy_Tools', 'deactivate' ) );
 
 /**
  * Make the page the portal lives on, once, at activation. A normal WordPress
@@ -89,6 +91,7 @@ final class BFTD_Plugin {
 		BFTD_School_Billing::init();
 		BFTD_Invoices::init();
 		BFTD_Privacy::init();
+		BFTD_Privacy_Tools::init();
 		BFTD_Session_Appt::init();
 		BFTD_Forecast::init();
 		BFTD_Start_Appt::init();

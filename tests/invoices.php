@@ -37,7 +37,10 @@ class BFTD_CPT { const STUDENT = 'bftd_student'; public static function primary_
 class BFTD_CRM { public static function linked($sid) { return $GLOBALS['LINKED'][$sid] ?? ''; } }
 class BFTD_School_Billing { public static function mode_for($sid) { return $GLOBALS['MODE'][$sid] ?? ''; } }
 class BFTD_Forecast { public static $applied = array(); public static function apply($sid) { self::$applied[] = $sid; } }
-class BFTD_Roles { public static function can_administer() { return true; } }
+// Who is saving (1.226.7): 0 is the system, 7 a manager, 9 a tutor.
+$GLOBALS['ME'] = 0;
+function get_current_user_id() { return $GLOBALS['ME']; }
+class BFTD_Roles { public static function can_administer() { return true; } public static function can_manage($u = null) { return 9 !== (int) ($u ?? $GLOBALS['ME']); } }
 class BFTD_GHL {
   public static function configured() { return true; }
   public static function location() { return 'loc1'; }
@@ -66,6 +69,15 @@ $set(1, 'lessons_bank', '36');
 check(16 === BFTD_Invoices::last_purchase(1), 'going from 20 to 36 is a purchase of 16');
 $META[2][BFTD_Schema::meta_key('student', 'lessons_bank')] = '16';   // from before the history was kept
 check(16 === BFTD_Invoices::last_purchase(2), 'before there is a history, their Sessions purchased');
+$GLOBALS['ME'] = 9;
+$set(1, 'lessons_bank', '500');
+check(16 === BFTD_Invoices::last_purchase(1) && 2 === count(BFTD_Invoices::purchases(1)), 'a tutor raising Sessions purchased records no purchase (1.226.7)');
+$GLOBALS['ME'] = 7;
+$set(1, 'lessons_bank', '36'); $set(1, 'lessons_bank', '40');
+check(4 === BFTD_Invoices::last_purchase(1), 'a manager raising it still does');
+$set(1, 'lessons_bank', '36');
+$GLOBALS['ME'] = 0;
+$H = BFTD_Invoices::PURCHASES; $h = $META[1][$H]; array_pop($h); $META[1][$H] = $h;   // back to the 16 the next checks expect
 
 echo "\nA draft a week before the last session:\n";
 $STUDENTS = array(1, 2, 3, 4);

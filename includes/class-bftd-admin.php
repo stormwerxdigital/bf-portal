@@ -454,7 +454,7 @@ class BFTD_Admin {
 										<span class="bftd-msg-rel"><?php echo esc_html( $u && ! $mine ? BFTD_Roles::relationship( $u->ID ) : 'Brilliant Futures' ); ?></span>
 										<time><?php echo esc_html( mysql2date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $m->comment_date ) ); ?></time>
 									</div>
-									<div class="bftd-msg-b"><?php echo wp_kses_post( wpautop( $m->comment_content ) ); ?></div>
+									<div class="bftd-msg-b"><?php echo BFTD_Threads::message_html( $m->comment_content ); ?></div>
 									<?php $files = BFTD_Attachments::for_comment( $m->comment_ID ); ?>
 									<?php if ( $files ) : ?>
 										<div class="bftd-msg-files">
@@ -561,7 +561,7 @@ class BFTD_Admin {
 						<?php if ( $u ) : ?><div class="bftd-msg-who"><?php echo esc_html( $u->user_email ); ?></div><?php endif; ?>
 					</td>
 					<td>
-						<?php echo wp_kses_post( wpautop( $m->comment_content ) ); ?>
+						<?php echo BFTD_Threads::message_html( $m->comment_content ); ?>
 						<?php if ( $files ) : ?>
 							<div class="bftd-msg-who"><?php echo esc_html( count( $files ) ); ?> <?php echo esc_html( _n( 'file attached', 'files attached', count( $files ), 'bftd' ) ); ?></div>
 						<?php endif; ?>

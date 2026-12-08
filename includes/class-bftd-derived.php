@@ -219,6 +219,8 @@ class BFTD_Derived {
 			 * get_section walks the schema and applies the derivation, which
 			 * is how every other reader of this figure gets it.
 			 */
+			// A reading the tutor hid from the family is not charted for it (1.226.7).
+			if ( ! BFTD_Fields::is_visible( $one['id'], 'dxsec-4' ) ) continue;
 			$dx   = BFTD_Fields::get_section( $one['id'], 'dxsec-4' );
 			$wcpm = isset( $dx['score'] ) ? (int) $dx['score'] : 0;
 			if ( $wcpm <= 0 ) continue;   // not timed on this one
@@ -638,6 +640,8 @@ class BFTD_Derived {
 		$levels = BFTD_Schema::reading_levels();
 		$points = array();
 		foreach ( BFTD_CPT::diagnostics_for( $student ) as $one ) {
+			// A level the tutor hid from the family is not charted for it (1.226.7).
+			if ( ! BFTD_Fields::is_visible( $one['id'], 'dxsec-3' ) ) continue;
 			$score = BFTD_Fields::get( $one['id'], 'dxsec-3', 'score' );
 			$rank  = BFTD_Schema::reading_level_rank( $score );
 			if ( ! $rank ) continue;   // not assessed on this one

@@ -212,6 +212,9 @@ class BFTD_Session_Appt {
 	public static function render( $post ) {
 		$student = BFTD_CPT::student_id( $post->ID );
 		if ( ! $student && isset( $_GET['student'] ) ) $student = absint( $_GET['student'] );
+		// A student named in the address is listed only for somebody who may
+		// see them (1.226.7): any id used to list that child's appointments.
+		if ( $student && ! BFTD_Access::can_staff_view( $student ) ) $student = 0;
 		$key     = self::key_of( $post->ID );
 		$asked   = isset( $_GET['appt'] ) ? sanitize_text_field( wp_unslash( $_GET['appt'] ) ) : '';
 		$date    = (string) BFTD_Fields::get( $post->ID, 'session', 'session_date' );

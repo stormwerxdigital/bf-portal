@@ -87,6 +87,11 @@ class BFTD_Availability {
 	 * Read once a minute at most, so checking as somebody types is cheap.
 	 */
 	public static function calendar( $cal, $user, $from, $to ) {
+		// Whole days (1.226.7), so a person changing the time as they type
+		// asks GoHighLevel once for the day rather than once per keystroke;
+		// every reader of this checks overlap, so the wider span is harmless.
+		$from = (int) $from - ( (int) $from % DAY_IN_SECONDS );
+		$to   = (int) $to + ( ( DAY_IN_SECONDS - ( (int) $to % DAY_IN_SECONDS ) ) % DAY_IN_SECONDS );
 		$key = self::CACHE . md5( $cal . '|' . $user . '|' . $from . '|' . $to );
 		$hit = get_transient( $key );
 		if ( is_array( $hit ) ) return $hit;
@@ -302,6 +307,15 @@ class BFTD_Availability {
 		check_ajax_referer( 'bftd_nonce', 'nonce' );
 		if ( ! BFTD_Roles::is_staff() ) wp_send_json_error( null, 403 );
 		$me    = get_current_user_id();
+		// Thirty checks a minute each (1.226.7). GoHighLevel's rate limit is
+		// shared by the whole practice, and a stuck script or a held key could
+		// spend it for everybody. Filterable.
+		$rl  = 'bftd_avail_rl_' . $me;
+		$n   = (int) get_transient( $rl );
+		if ( $n >= (int) apply_filters( 'bftd_availability_per_minute', 30 ) ) {
+			wp_send_json_error( array( 'message' => 'Checking too often. Wait a moment and try again.' ), 429 );
+		}
+		set_transient( $rl, $n + 1, MINUTE_IN_SECONDS );
 		$sid   = absint( $_POST['student_id'] ?? 0 );
 		$tutor = absint( $_POST['tutor'] ?? 0 );
 		// A tutor asks about a student they can book, and about another

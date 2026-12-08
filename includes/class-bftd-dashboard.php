@@ -815,9 +815,14 @@ class BFTD_Dashboard {
 		return esc_html( $fixed ) . ( '' !== trim( $note ) ? '<br>' . esc_html( trim( $note ) ) : '' );
 	}
 
-	public static function report_field( $key, $field, $value ) {
+	public static function report_field( $key, $field, $value, $record_id = 0 ) {
+		self::$record = (int) $record_id;
 		self::render_value( $key, $field, $value );
+		self::$record = 0;
 	}
+
+	/** The record a field is being drawn for, so its images can be checked against it (1.226.7). */
+	private static $record = 0;
 
 	/** A section's picture, if it has one. Used by BFTD_Report_View. */
 	public static function report_chart( $kind, $report_id, $section_id ) {
@@ -937,6 +942,8 @@ class BFTD_Dashboard {
 			// show a picture without inventing a media library entry.
 			foreach ( (array) $value as $entry ) {
 				if ( is_numeric( $entry ) ) {
+					// Never a message file or another child's work (1.226.7).
+					if ( ! self::may_show( (int) $entry, self::$record ) ) continue;
 					$img  = wp_get_attachment_image( (int) $entry, 'large', false, array( 'loading' => 'lazy', 'alt' => 'Work sample' ) );
 					$full = wp_get_attachment_image_url( (int) $entry, 'full' );
 				} else {
@@ -954,6 +961,7 @@ class BFTD_Dashboard {
 		}
 
 		if ( 'media' === $type ) {
+			if ( ! self::may_show( (int) $value, self::$record ) ) return;   // (1.226.7)
 			$img = wp_get_attachment_image( (int) $value, 'large', false, array( 'loading' => 'lazy', 'alt' => 'Work sample' ) );
 			if ( $img ) echo '<figure class="shot">' . $img . '</figure>';
 			return;
@@ -1271,7 +1279,7 @@ class BFTD_Dashboard {
 					$shots   = array_filter( (array) $a['samples'] );
 					if ( '' === $about && '' === wp_strip_all_tags( $note ) && ! $shots ) continue;
 					?>
-					<?php echo self::activity_block( $a, $is_new, $about, $note, $shots, $part( 'act-' . $i ) ); ?>
+					<?php echo self::activity_block( $a, $is_new, $about, $note, $shots, $part( 'act-' . $i ), $session_id ); ?>
 				<?php endforeach; ?>
 
 				<?php if ( $texts ) : ?>
@@ -1302,7 +1310,7 @@ class BFTD_Dashboard {
 					<details class="blk blk-work" id="<?php echo esc_attr( $part( 'work' ) ); ?>" open>
 						<summary class="blk-h">Work from the session</summary>
 						<div class="samples"><?php
-							foreach ( $samples as $aid ) echo self::work_shot( (int) $aid );
+							foreach ( $samples as $aid ) echo self::work_shot( (int) $aid, $session_id );
 						?></div>
 					</details>
 				<?php endif; ?>
@@ -1329,8 +1337,10 @@ class BFTD_Dashboard {
 	 * A plain link to the file, so it works with no script at all: the image
 	 * opens in a tab. The script upgrades that to a lightbox in place.
 	 */
-	public static function work_shot( $attachment_id ) {
+	public static function work_shot( $attachment_id, $record_id = 0 ) {
 		$attachment_id = (int) $attachment_id;
+		// Never a message file or another child's work, whatever id was stored (1.226.7).
+		if ( ! self::may_show( $attachment_id, $record_id ) ) return '';
 		$img = wp_get_attachment_image( $attachment_id, 'medium', false, array( 'loading' => 'lazy' ) );
 		if ( ! $img ) return '';
 
@@ -1345,6 +1355,11 @@ class BFTD_Dashboard {
 			. $img . '</a></figure>';
 	}
 
+	/** See BFTD_Attachments::shows_on (1.226.7). */
+	private static function may_show( $attachment_id, $record_id = 0 ) {
+		return ! class_exists( 'BFTD_Attachments' ) || BFTD_Attachments::shows_on( $attachment_id, $record_id );
+	}
+
 	/** Words that end in a stop without ending a sentence. */
 	private static function abbreviations() {
 		return array( 'mr', 'mrs', 'ms', 'miss', 'dr', 'prof', 'rev', 'st', 'sr', 'jr',
@@ -1356,7 +1371,7 @@ class BFTD_Dashboard {
 	 * notes on it and the child's work from it. Public so a browser test can
 	 * draw it with the real code rather than a copy of its markup.
 	 */
-	public static function activity_block( $a, $is_new, $about, $note, $shots, $id = '' ) {
+	public static function activity_block( $a, $is_new, $about, $note, $shots, $id = '', $record_id = 0 ) {
 		ob_start();
 		?>
 		<details class="blk<?php echo $is_new ? ' blk-new' : ''; ?>"<?php if ( '' !== $id ) echo ' id="' . esc_attr( $id ) . '"'; ?> open>
@@ -1425,7 +1440,7 @@ class BFTD_Dashboard {
 			<?php endif; ?>
 			<?php if ( $shots ) : ?>
 				<div class="samples"><?php
-					foreach ( $shots as $aid ) echo self::work_shot( (int) $aid );
+					foreach ( $shots as $aid ) echo self::work_shot( (int) $aid, $record_id );
 				?></div>
 			<?php endif; ?>
 		</details>
@@ -1583,7 +1598,7 @@ class BFTD_Dashboard {
 					<div class="bf-msg-b">
 						<p class="bf-msg-h"><b><?php echo esc_html( $u ? $u->display_name : 'Someone' ); ?></b>
 							<time datetime="<?php echo esc_attr( $m->comment_date_gmt ); ?>"><?php echo esc_html( human_time_diff( strtotime( $m->comment_date_gmt . ' UTC' ) ) ); ?> ago</time></p>
-						<div class="bf-msg-t"><?php echo wp_kses_post( wpautop( $m->comment_content ) ); ?></div>
+						<div class="bf-msg-t"><?php echo BFTD_Threads::message_html( $m->comment_content ); ?></div>
 						<?php $files = BFTD_Attachments::for_comment( $m->comment_ID ); ?>
 						<?php if ( $files ) : ?>
 							<div class="bf-msg-att">

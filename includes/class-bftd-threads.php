@@ -193,13 +193,26 @@ class BFTD_Threads {
 			return new WP_Error( 'bftd_forbidden', 'You do not have access to this conversation.' );
 		}
 
-		$content = wp_kses_post( $content );
+		$content = self::clean( $content );
 		if ( '' === trim( wp_strip_all_tags( $content ) ) && ! $attachments ) {
 			return new WP_Error( 'bftd_empty', 'Write something, or attach a file.' );
 		}
 
+		// A ceiling per person (1.226.7): every message notifies somebody, and
+		// nothing stopped a script posting thousands. Thirty in ten minutes,
+		// ten thousand characters each; filterable.
+		if ( strlen( $content ) > (int) apply_filters( 'bftd_message_max_chars', 10000 ) ) {
+			return new WP_Error( 'bftd_too_long', 'That message is too long. Split it into two.' );
+		}
+		$rl = 'bftd_msg_rl_' . (int) $user_id;
+		$n  = (int) get_transient( $rl );
+		if ( $n >= (int) apply_filters( 'bftd_messages_per_10_minutes', 30, $user_id ) ) {
+			return new WP_Error( 'bftd_slow_down', 'That is a lot of messages at once. Wait a few minutes and try again.' );
+		}
+		set_transient( $rl, $n + 1, 10 * MINUTE_IN_SECONDS );
+
 		$section_id = sanitize_key( str_replace( '_', '-', $section_id ) );
-		if ( ! self::valid_section( $section_id ) ) {
+		if ( ! self::valid_section( $section_id, $post_id ) ) {
 			return new WP_Error( 'bftd_bad_section', 'That section does not exist.' );
 		}
 
@@ -238,7 +251,10 @@ class BFTD_Threads {
 			'post_id'    => $post_id,
 			'student_id' => $student_id,
 			'section_id' => $section_id,
-			'summary'    => ( $user ? $user->display_name : 'Someone' ) . ' posted under ' . BFTD_Schema::label( $section_id ) . ': "' . wp_trim_words( wp_strip_all_tags( $content ), 20 ) . '"',
+			// Which message, not what it said (1.226.7): the log is kept far
+			// longer than a conversation needs to be, and is read by people
+			// who were not in it.
+			'summary'    => ( $user ? $user->display_name : 'Someone' ) . ' posted message #' . (int) $comment_id . ' under ' . BFTD_Schema::label( $section_id ) . '.',
 		) );
 
 		if ( $ids ) {
@@ -351,19 +367,21 @@ class BFTD_Threads {
 		$user_id = $user_id ? (int) $user_id : get_current_user_id();
 		$c = get_comment( $comment_id );
 		if ( ! $c || self::TYPE !== $c->comment_type ) return new WP_Error( 'bftd_missing', 'That message is gone.' );
-		if ( (int) $c->user_id !== $user_id && ! BFTD_Roles::is_staff( $user_id ) ) {
+		// Only somebody still in the conversation (1.226.7): staff status alone
+		// let any tutor edit a message on a student they cannot open.
+		if ( ! self::can_access( $c->comment_post_ID, $user_id )
+			|| ( (int) $c->user_id !== $user_id && ! BFTD_Roles::is_staff( $user_id ) ) ) {
 			return new WP_Error( 'bftd_forbidden', 'You can only edit your own messages.' );
 		}
 
-		$before = $c->comment_content;
-		$after  = wp_kses_post( $content );
+		$after  = self::clean( $content );
 		wp_update_comment( array( 'comment_ID' => (int) $comment_id, 'comment_content' => $after ) );
 
+		// Which message, not its words before and after (1.226.7).
 		BFTD_Audit::log( 'message_edited', array(
 			'post_id'    => $c->comment_post_ID,
 			'section_id' => self::section_of( $comment_id ),
-			'summary'    => 'A message was edited.',
-			'changes'    => BFTD_Audit::diff( array( 'body' => $before ), array( 'body' => $after ), array( 'body' => 'Message' ) ),
+			'summary'    => 'Message #' . (int) $comment_id . ' was edited.',
 		) );
 		return true;
 	}
@@ -377,7 +395,8 @@ class BFTD_Threads {
 		$user_id = $user_id ? (int) $user_id : get_current_user_id();
 		$c = get_comment( $comment_id );
 		if ( ! $c || self::TYPE !== $c->comment_type ) return new WP_Error( 'bftd_missing', 'That message is gone.' );
-		if ( (int) $c->user_id !== $user_id && ! BFTD_Roles::is_staff( $user_id ) ) {
+		if ( ! self::can_access( $c->comment_post_ID, $user_id )   // (1.226.7), as edit_message
+			|| ( (int) $c->user_id !== $user_id && ! BFTD_Roles::is_staff( $user_id ) ) ) {
 			return new WP_Error( 'bftd_forbidden', 'You can only remove your own messages.' );
 		}
 
@@ -385,7 +404,7 @@ class BFTD_Threads {
 		BFTD_Audit::log( 'message_deleted', array(
 			'post_id'    => $c->comment_post_ID,
 			'section_id' => self::section_of( $comment_id ),
-			'summary'    => 'A message was withdrawn: "' . wp_trim_words( wp_strip_all_tags( $c->comment_content ), 20 ) . '"',
+			'summary'    => 'Message #' . (int) $comment_id . ' was withdrawn.',   // (1.226.7)
 		) );
 		return true;
 	}
@@ -395,11 +414,50 @@ class BFTD_Threads {
 	 * else is refused, so a thread can never point at something that is not
 	 * rendered anywhere and quietly become invisible.
 	 */
-	public static function valid_section( $section_id ) {
+	/**
+	 * What a message may hold (1.226.7): the post tags, less pictures. A
+	 * family's or a tutor's message is words and links; an image tag in one
+	 * loaded from wherever it pointed whenever somebody opened the inbox,
+	 * which tells that place who read it and when. Files go as attachments.
+	 */
+	private static function allowed_tags() {
+		$tags = wp_kses_allowed_html( 'post' );
+		unset( $tags['img'], $tags['picture'], $tags['source'], $tags['video'], $tags['audio'], $tags['iframe'] );
+		return $tags;
+	}
+
+	public static function clean( $content ) {
+		return wp_kses( (string) $content, self::allowed_tags() );
+	}
+
+	/** A message as the page draws it, stored before 1.226.7 or not. */
+	public static function message_html( $content ) {
+		return wp_kses( wpautop( (string) $content ), self::allowed_tags() );
+	}
+
+	public static function valid_section( $section_id, $post_id = 0 ) {
 		if ( '' === $section_id ) return true; // a free-standing thread on the student
 		if ( BFTD_Schema::section( $section_id ) ) return true;
-		if ( 0 === strpos( $section_id, 'session-' ) ) return true;
-		if ( 0 === strpos( $section_id, 'item-' ) ) return true;
+		// A lesson or an item of this student's (1.226.7). Any number was
+		// taken, so a thread could name another family's lesson and carry
+		// its label and date into this family's inbox.
+		$student = $post_id ? (int) BFTD_CPT::student_id( $post_id ) : 0;
+		if ( 0 === strpos( $section_id, 'session-' ) ) {
+			$sid = (int) substr( $section_id, 8 );
+			if ( ! $post_id ) return $sid > 0;
+			return $sid > 0 && BFTD_CPT::SESSION === get_post_type( $sid ) && $student && (int) BFTD_CPT::student_id( $sid ) === $student;
+		}
+		if ( 0 === strpos( $section_id, 'item-' ) ) {
+			$id = substr( $section_id, 5 );
+			if ( ! $post_id ) return '' !== $id;
+			if ( ! $student || ! class_exists( 'BFTD_Items' ) ) return false;
+			foreach ( array_keys( BFTD_Items::lists() ) as $list ) {
+				foreach ( BFTD_Items::all( $student, $list ) as $item ) {
+					if ( isset( $item['id'] ) && sanitize_key( str_replace( '_', '-', (string) $item['id'] ) ) === $id ) return true;
+				}
+			}
+			return false;
+		}
 		return false;
 	}
 

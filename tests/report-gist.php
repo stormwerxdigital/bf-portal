@@ -27,12 +27,13 @@ define('BFTD_PATH', dirname(__DIR__).'/');
    whole portal. Read and evaluated on its own so the test stays a unit test. */
 $src = file_get_contents(BFTD_PATH . 'includes/class-bftd-dashboard.php');
 preg_match('/\/\*\* Words that end in a stop.*?\n\t\}\n/s', $src, $a);
+preg_match('/\/\*\* See BFTD_Attachments::shows_on.*?\n\t\}\n/s', $src, $ms);
 preg_match('/\/\*\*\s*\n\s*\* The first sentence of some text\..*?\n\t\}\n/s', $src, $b);
 preg_match('/\/\*\* A gist longer than.*?\n\t\}\n/s', $src, $c);
 preg_match('/\/\*\*\s*\n\s*\* A piece of a child\'s work.*?\n\t\}\n/s', $src, $d);
 check($a && $b && $c && $d, 'the helpers were found in the source');
 preg_match('/\/\*\*\s*\n\s*\* The sentence a folded activity description shows.*?\n\t\}\n/s', $src, $e);
-eval('class G { ' . $a[0] . $b[0] . $c[0] . $d[0] . $e[0] . ' }');
+eval('class G { ' . $ms[0] . $a[0] . $b[0] . $c[0] . $d[0] . $e[0] . ' }');
 
 echo "\nOne sentence, and which one:\n";
 check('Sound Lines builds the link between a sound and its spelling.'

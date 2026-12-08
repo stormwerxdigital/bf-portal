@@ -122,7 +122,7 @@ $b = strpos($src, "\t/**\n\t * Each portal student, its link, and a suggested");
 eval('class LinkSave { public static $may = true; public static $rows = array(); public static $syncs = 0;
   public static function may_edit_text() { return self::$may; }
   public static function link_rows() { return self::$rows; }
-  public static function sync() { self::$syncs++; return array("ok" => true, "error" => "", "rows" => array(array("added" => array("A", "B")))); }
+  public static function sync() { self::$syncs++; return array("ok" => true, "error" => "", "rows" => array(array("added" => array(), "offers" => 2))); }
   ' . str_replace(array('private static function save_links', 'BFTD_GHL::sync()'), array('public static function save_links', 'self::sync()'), substr($src, $a, $b - $a)) . ' }');
 class BFTD_CRM { public static function link($sid, $rid) { $GLOBALS['LINKS'][$sid] = $rid; } }
 function add_settings_error($s, $c, $m, $t = 'error') { $GLOBALS['NOTES'][] = $t . ': ' . $m; }
@@ -144,7 +144,7 @@ check(array() === $GLOBALS['LINKS'], 'a suggestion that is not ticked links noth
 check(0 === LinkSave::$syncs, 'and syncs nothing');
 save(array('bftd_link' => array(1 => 'G1', 2 => 'G2'), 'bftd_link_ok' => array(1)), $rows);
 check(array(1 => 'G1') === $GLOBALS['LINKS'], 'only the ticked row is linked');
-check(1 === LinkSave::$syncs && false !== strpos(implode(' ', $GLOBALS['NOTES']), '2 caregivers added, with no email'), 'and it is synced there and then, its caregivers added and counted');
+check(1 === LinkSave::$syncs && false !== strpos(implode(' ', $GLOBALS['NOTES']), '2 caregivers and tutors wait for approval'), 'and it is synced there and then, its caregivers offered and counted (1.226.7)');
 check(false !== strpos(implode(' ', $GLOBALS['LOG']), 'Eleanor Rettkowski was linked to GoHighLevel student Eleanor Rettkowski'), 'and the link is in the history');
 save(array('bftd_link' => array(2 => 'G6'), 'bftd_link_ok' => array(2)), $rows);
 check(array() === $GLOBALS['LINKS'] && false !== strpos(implode(' ', $GLOBALS['NOTES']), 'already linked to Kaine Miller'), 'a record already linked to another child is refused, and says to whom');

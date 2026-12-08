@@ -916,14 +916,17 @@ class BFTD_CPT {
 		$last  = $all[ count( $all ) - 1 ];
 		$first = $all[0];
 
+		// Only what the family is shown: this feeds their home screen, and a
+		// level or speed the tutor hid on that assessment stays hidden there
+		// too (1.226.7).
 		$out['on']    = (string) $last['on'];
-		$out['level'] = (string) BFTD_Fields::get( $last['id'], 'dxsec-3', 'score' );
+		$out['level'] = BFTD_Fields::is_visible( $last['id'], 'dxsec-3' ) ? (string) BFTD_Fields::get( $last['id'], 'dxsec-3', 'score' ) : '';
 
 		// Words correct per minute is worked out from the passage rather than
 		// stored, so it has to be read through the section. A bare get()
 		// returns an empty string and the speed silently reads as nothing.
-		$now   = BFTD_Fields::get_section( $last['id'], 'dxsec-4' );
-		$start = BFTD_Fields::get_section( $first['id'], 'dxsec-4' );
+		$now   = BFTD_Fields::is_visible( $last['id'], 'dxsec-4' ) ? BFTD_Fields::get_section( $last['id'], 'dxsec-4' ) : array();
+		$start = BFTD_Fields::is_visible( $first['id'], 'dxsec-4' ) ? BFTD_Fields::get_section( $first['id'], 'dxsec-4' ) : array();
 		$out['wpm']       = isset( $now['score'] ) ? (int) $now['score'] : 0;
 		$out['wpm_start'] = isset( $start['score'] ) ? (int) $start['score'] : 0;
 

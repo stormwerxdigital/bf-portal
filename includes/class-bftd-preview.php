@@ -238,6 +238,17 @@ class BFTD_Preview {
 		$sample = BFTD_Sample::get( $which );
 		if ( ! $sample ) self::deny( 'There is no sample of that kind.' );
 
+		// Drawn once a day for visitors who are not signed in (1.226.7). The
+		// page is public and builds a whole report, so asking for it in a
+		// loop was an easy way to keep the server busy. Signed-in staff
+		// still get a fresh one, which is what checking a change needs.
+		$cache = is_user_logged_in() ? '' : 'bftd_sample_' . md5( sanitize_key( $which ) . '|' . BFTD_VERSION . '|' . BFTD_Time::today() );
+		$body  = '' !== $cache ? get_transient( $cache ) : false;
+		if ( is_string( $body ) && '' !== $body ) {
+			self::page( $sample['title'], $body, array( 'student' => $sample['student'], 'sample' => $sample['note'] ) );
+			return;
+		}
+
 		self::$active = true;
 		// The lessons a progress report is built from ride along in the same
 		// fixture, keyed by their own ids, and the filter below stands them
@@ -283,6 +294,7 @@ class BFTD_Preview {
 		BFTD_Skills::clear_fixture();
 		remove_all_filters( 'bftd_pre_sessions_for' );
 		self::$active = false;
+		if ( '' !== $cache ) set_transient( $cache, $body, DAY_IN_SECONDS );
 
 		self::page( $sample['title'], $body, array(
 			'student' => $sample['student'],
@@ -309,6 +321,12 @@ class BFTD_Preview {
 	private static function page( $title, $body, $meta = array() ) {
 		nocache_headers();
 		header( 'Content-Type: text/html; charset=utf-8' );
+		// Not framed by another site, and the preview's own address (which
+		// carries its nonce) is never sent on as a referrer by a link in the
+		// report (1.226.7).
+		header( 'X-Frame-Options: SAMEORIGIN' );
+		header( 'Referrer-Policy: no-referrer' );
+		header( 'X-Content-Type-Options: nosniff' );
 		?>
 <!doctype html>
 <html class="no-js" <?php language_attributes(); ?>>
@@ -316,6 +334,7 @@ class BFTD_Preview {
 	<meta charset="<?php bloginfo( 'charset' ); ?>">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="robots" content="noindex, nofollow">
+	<meta name="referrer" content="no-referrer">
 	<title><?php echo esc_html( $title . ' · preview' ); ?></title>
 	<link rel="stylesheet" href="<?php echo esc_url( BFTD_Report_View::fonts_url() ); ?>">
 	<link rel="stylesheet" href="<?php echo esc_url( BFTD_URL . 'assets/css/bftd-report.css?v=' . BFTD_VERSION ); ?>">

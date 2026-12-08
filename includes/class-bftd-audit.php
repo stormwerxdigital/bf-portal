@@ -96,6 +96,7 @@ class BFTD_Audit {
 			'portal_viewed'        => array( self::CAT_ACCESS,  'Family portal opened by staff' ),
 			'staff_assigned'       => array( self::CAT_ACCESS,  'Tutor assigned' ),
 			'staff_unassigned'     => array( self::CAT_ACCESS,  'Tutor unassigned' ),
+			'crm_new_source'       => array( self::CAT_ACCESS,  'CRM connection used from a new address' ),   // (1.226.7)
 			// admin
 			'template_updated'     => array( self::CAT_ADMIN,   'Email template edited' ),
 			'template_restored'    => array( self::CAT_ADMIN,   'Email template restored to default' ),

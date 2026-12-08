@@ -340,6 +340,12 @@ class BFTD_Autosave {
 		// Nonces are not part of what was typed.
 		unset( $fields['bftd_skill_nonce'], $fields['bftd_activity_nonce'] );
 		if ( ! $fields ) wp_send_json_error( array( 'message' => 'Nothing to keep.' ), 400 );
+		// A ceiling on what one draft may hold (1.226.7). A real form is a few
+		// hundred kilobytes at most; this is post meta loaded with the record.
+		$cap = (int) apply_filters( 'bftd_autosave_max_bytes', 2097152 );
+		if ( strlen( serialize( $fields ) ) > $cap ) {
+			wp_send_json_error( array( 'message' => 'That draft is too large to keep. Save the record to keep your work.' ), 413 );
+		}
 
 		// One draft per record, whoever is typing: each autosave replaces it.
 		// Stored raw and sanitised on the way out, because a snapshot is the
@@ -416,6 +422,28 @@ class BFTD_Autosave {
 		add_filter( 'wp_insert_post_empty_content', $hold_posts, 999 );
 		add_filter( 'pre_wp_mail', $hold_mail, 999 );
 
+		/*
+		 * Replayed as the person who typed it, not as whoever opened the
+		 * screen (1.226.7). Drawn with a manager's rank, a tutor's draft could
+		 * carry fields the tutor may not change (the money fields, Taught by,
+		 * locked wording) onto the manager's screen, and their next Update
+		 * committed them under the manager's name. A draft whose author is
+		 * gone or can no longer edit this record is not drawn at all.
+		 */
+		$me = get_current_user_id();
+		$by = isset( $snap['by'] ) ? (int) $snap['by'] : 0;
+		if ( $by && $by !== $me ) {
+			if ( ! get_userdata( $by ) || ! user_can( $by, 'edit_post', $post->ID ) ) {
+				self::$store = null;
+				self::$capturing = false;
+				self::$dry = false;
+				remove_filter( 'wp_insert_post_empty_content', $hold_posts, 999 );
+				remove_filter( 'pre_wp_mail', $hold_mail, 999 );
+				return false;
+			}
+			wp_set_current_user( $by );
+		}
+
 		$was_post  = $_POST;
 		$was_quiet = BFTD_Audit::$quiet;
 		BFTD_Audit::$quiet = true;
@@ -431,6 +459,7 @@ class BFTD_Autosave {
 		}
 
 		$_POST = $was_post;
+		if ( $by && $by !== $me ) wp_set_current_user( $me );
 		BFTD_Audit::$quiet = $was_quiet;
 		remove_filter( 'wp_insert_post_empty_content', $hold_posts, 999 );
 		remove_filter( 'pre_wp_mail', $hold_mail, 999 );
@@ -441,6 +470,7 @@ class BFTD_Autosave {
 		// belong to a person's save, not to drawing a draft.
 		foreach ( array( 'bftd_saved_', 'bftd_sched_warn_', 'bftd_held_', 'bftd_dupe_' ) as $t ) {
 			delete_transient( $t . get_current_user_id() );
+			if ( $by && $by !== $me ) delete_transient( $t . $by );
 		}
 
 		// And the title, which the screen reads off the post itself.

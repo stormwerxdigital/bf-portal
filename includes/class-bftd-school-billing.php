@@ -388,6 +388,13 @@ class BFTD_School_Billing {
 		return $out;
 	}
 
+	/** One CSV cell, safe to open in a spreadsheet (1.226.7). */
+	public static function csv_cell( $v ) {
+		$v = (string) $v;
+		if ( is_numeric( $v ) ) return $v;
+		return preg_match( '/^\s*[=+\-@\t\r\n|]/', $v ) ? "'" . $v : $v;
+	}
+
 	public static function download() {
 		list( $id, $p, $st ) = self::guard();
 		$s = self::record( $id );
@@ -396,8 +403,10 @@ class BFTD_School_Billing {
 		header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( $s['name'] . ' statement ' . $p[0] . ' to ' . $p[1] ) . '.csv"' );
 		$fh = fopen( 'php://output', 'w' );
 		foreach ( self::csv_rows( $id, $p, $st ) as $row ) {
-			// A cell starting with = + - @ is a formula to a spreadsheet; a quote in front keeps it text.
-			fputcsv( $fh, array_map( function ( $v ) { $v = (string) $v; return preg_match( '/^[=+\-@]/', $v ) ? "'" . $v : $v; }, $row ) );
+			// A cell starting with = + - @, a tab, a return or a pipe is a formula
+			// to some spreadsheet; a quote in front keeps it text. A plain number,
+			// a negative amount included, stays a number (1.226.7).
+			fputcsv( $fh, array_map( array( __CLASS__, 'csv_cell' ), $row ) );
 		}
 		fclose( $fh );
 		exit;

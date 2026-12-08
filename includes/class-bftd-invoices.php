@@ -92,6 +92,10 @@ class BFTD_Invoices {
 	/** Sessions purchased going up is a purchase: how many it went up by. */
 	public static function watch_bank( $check, $object_id, $meta_key, $value ) {
 		if ( BFTD_Schema::meta_key( 'student', 'lessons_bank' ) !== $meta_key ) return $check;
+		// A purchase is recorded only from a manager's save, or from the
+		// system itself (GoHighLevel, cron) with nobody signed in (1.226.7).
+		$me = get_current_user_id();
+		if ( $me && ! BFTD_Roles::can_manage( $me ) ) return $check;
 		$old = (int) get_post_meta( (int) $object_id, $meta_key, true );
 		$new = (int) ( is_array( $value ) ? 0 : $value );
 		if ( $new > $old ) self::record_purchase( (int) $object_id, $new - $old );
@@ -145,8 +149,7 @@ class BFTD_Invoices {
 		if ( ! self::family_pays( $sid ) || self::for_end( $sid, $end ) ) return null;
 		$qty = self::last_purchase( $sid );
 		if ( $qty < 1 ) return null;
-		$id = (int) get_option( self::NEXT, 1 );
-		update_option( self::NEXT, $id + 1, false );
+		$id = self::next_id();
 		$rate = trim( (string) BFTD_Fields::get( $sid, 'student', 'rate' ) );
 		$inv = self::put( array(
 			'id' => $id, 'student' => $sid, 'end' => $end, 'status' => 'draft',
@@ -158,12 +161,49 @@ class BFTD_Invoices {
 		return $inv;
 	}
 
-	/** Drafts for every student whose last session is within the week. */
+	/**
+	 * The next invoice number, taken in one database statement (1.226.7).
+	 * Read-then-write let two runs at the same moment take the same number.
+	 */
+	private static function next_id() {
+		global $wpdb;
+		if ( ! $wpdb || ! method_exists( $wpdb, 'query' ) ) {   // the plain-PHP tests
+			$id = (int) get_option( self::NEXT, 1 );
+			update_option( self::NEXT, $id + 1, false );
+			return $id;
+		}
+		if ( false === get_option( self::NEXT, false ) ) add_option( self::NEXT, 1, '', false );
+		$wpdb->query( $wpdb->prepare(
+			"UPDATE {$wpdb->options} SET option_value = LAST_INSERT_ID( CAST( option_value AS UNSIGNED ) + 1 ) WHERE option_name = %s",
+			self::NEXT
+		) );
+		$next = (int) $wpdb->get_var( 'SELECT LAST_INSERT_ID()' );
+		wp_cache_delete( self::NEXT, 'options' );
+		return max( 1, $next - 1 );
+	}
+
+	/**
+	 * Drafts for every student whose last session is within the week.
+	 *
+	 * One run at a time (1.226.7): the hourly job and an admin page load
+	 * landing together could each draft the same student's invoice. The
+	 * lock is an option row, which only one insert can create; one left by a
+	 * run that died is ignored after ten minutes.
+	 */
 	public static function make_drafts( $today = null ) {
 		$today = $today ?: BFTD_Time::today();
 		$made  = 0;
-		foreach ( get_posts( array( 'post_type' => BFTD_CPT::STUDENT, 'post_status' => 'publish', 'posts_per_page' => -1, 'fields' => 'ids', 'no_found_rows' => true ) ) as $sid ) {
-			if ( self::maybe_draft( $sid, $today ) ) $made++;
+		$lock  = 'bftd_invoices_running';
+		if ( function_exists( 'add_option' ) && ! add_option( $lock, time(), '', false ) ) {
+			if ( time() - (int) get_option( $lock, 0 ) < 600 ) return 0;
+			update_option( $lock, time(), false );
+		}
+		try {
+			foreach ( get_posts( array( 'post_type' => BFTD_CPT::STUDENT, 'post_status' => 'publish', 'posts_per_page' => -1, 'fields' => 'ids', 'no_found_rows' => true ) ) as $sid ) {
+				if ( self::maybe_draft( $sid, $today ) ) $made++;
+			}
+		} finally {
+			if ( function_exists( 'delete_option' ) ) delete_option( $lock );
 		}
 		return $made;
 	}
@@ -175,7 +215,10 @@ class BFTD_Invoices {
 	}
 
 	public static function maybe_run() {
-		if ( wp_doing_ajax() || get_transient( self::CHECKED ) ) return;
+		// Only on a signed-in staff member's admin screen (1.226.7): admin_init
+		// also runs for anybody, signed in or not, who requests admin-post.php.
+		if ( wp_doing_ajax() || ! is_user_logged_in() || ! BFTD_Roles::is_staff() ) return;
+		if ( get_transient( self::CHECKED ) ) return;
 		set_transient( self::CHECKED, 1, HOUR_IN_SECONDS );
 		self::make_drafts();
 	}

@@ -26,6 +26,26 @@ function bftdThumb( id, thumb, full ) {
 	return $s;
 }
 
+/*
+ * Markup as inert nodes (1.226.7). DOMParser builds a document nothing runs
+ * in, unlike $( '<div>' ).html() or insertAdjacentHTML, where an image's
+ * onerror fires the moment it is parsed. Scripts, frames and event
+ * attributes are dropped, and so are javascript: links.
+ */
+function bftdSafeNodes( html, doc ) {
+	var parsed = new DOMParser().parseFromString( '<body>' + ( html || '' ) + '</body>', 'text/html' );
+	Array.prototype.forEach.call( parsed.querySelectorAll( 'script,iframe,object,embed,style,link,meta,base,form' ), function ( n ) { n.remove(); } );
+	Array.prototype.forEach.call( parsed.body.querySelectorAll( '*' ), function ( el ) {
+		Array.prototype.slice.call( el.attributes ).forEach( function ( a ) {
+			var n = a.name.toLowerCase();
+			if ( 0 === n.indexOf( 'on' ) || ( /^(href|src|xlink:href|action|formaction)$/.test( n ) && /^\s*(javascript|data|vbscript):/i.test( a.value ) ) ) el.removeAttribute( a.name );
+		} );
+	} );
+	var frag = ( doc || document ).createDocumentFragment();
+	Array.prototype.slice.call( parsed.body.childNodes ).forEach( function ( n ) { frag.appendChild( ( doc || document ).importNode( n, true ) ); } );
+	return frag;
+}
+
 /* global jQuery, wp, BFTD */
 ( function ( $ ) {
 	'use strict';
@@ -141,7 +161,7 @@ function bftdThumb( id, thumb, full ) {
 		pick( false, function ( items ) {
 			if ( ! items.length ) return;
 			$box.find( 'input[type=hidden]' ).val( items[0].id );
-			$box.find( '.bftd-media-prev' ).html( '<img alt="" src="' + items[0].url + '">' );
+			$box.find( '.bftd-media-prev' ).empty().append( $( '<img alt="">' ).attr( 'src', items[0].url ) );   // (1.226.7)
 		} );
 	} );
 
@@ -3184,7 +3204,7 @@ function bftdThumb( id, thumb, full ) {
 					if ( '' === bftdTrim( body.textContent ) ) {
 						mce.setContent( html );
 					} else {
-						body.insertAdjacentHTML( 'beforeend', html );
+						body.appendChild( bftdSafeNodes( html, body.ownerDocument ) );   // (1.226.7)
 					}
 					if ( mce.undoManager ) mce.undoManager.add();
 					mce.setDirty( true );
@@ -3209,7 +3229,8 @@ function bftdThumb( id, thumb, full ) {
 	   Comparing markup would miss the same sentence wrapped differently by the
 	   editor, which is exactly what happens once somebody has edited it. */
 	function plain( html ) {
-		return $( '<div>' ).html( html || '' ).text().replace( /\s+/g, ' ' ).trim().toLowerCase();
+		// Parsed where nothing runs (1.226.7).
+		return ( new DOMParser().parseFromString( html || '', 'text/html' ).body.textContent || '' ).replace( /\s+/g, ' ' ).trim().toLowerCase();
 	}
 
 	/* Already in there?

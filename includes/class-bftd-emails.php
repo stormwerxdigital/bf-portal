@@ -441,7 +441,24 @@ class BFTD_Emails {
 		// A deactivated account is sent nothing (1.225.0).
 		if ( class_exists( 'BFTD_Deactivate' ) && BFTD_Deactivate::is_deactivated_email( $to_email ) ) return false;
 
-		$sent = self::deliver( $to_email, $subject, self::wrap_html( $preview, $message ) );
+		// The same two limits a templated send meets (1.226.7): an email
+		// switched off in settings is off from the review bar too, and the
+		// daily cap per address counts these as well.
+		$why = '';
+		if ( ! empty( $context['key'] ) && 'never' === ( self::rule( $context['key'] )['mode'] ?? '' ) ) $why = 'This email is switched off.';
+		elseif ( self::over_daily_cap( $to_email ) ) $why = 'That address has already had the most messages allowed in a day.';
+		if ( '' !== $why ) {
+			BFTD_Audit::log( 'email_suppressed', array(
+				'post_id'    => isset( $context['post_id'] ) ? $context['post_id'] : 0,
+				'student_id' => isset( $context['student_id'] ) ? $context['student_id'] : 0,
+				'summary'    => 'Not sent from the review bar. ' . $why,
+				'recipients' => array( $to_email ),
+			) );
+			return false;
+		}
+
+		list( $message, $plain ) = self::shield_raw( $message );
+		$sent = self::deliver( $to_email, $subject, self::wrap_html( $preview, $message, $plain ) );
 
 		BFTD_Audit::log( $sent ? 'email_sent' : 'email_failed', array(
 			'post_id'    => isset( $context['post_id'] ) ? $context['post_id'] : 0,
@@ -505,6 +522,27 @@ class BFTD_Emails {
 			$urls[ $k ]      = $token;
 		}
 		return array( self::apply_tags( $text, $urls ), $plain );
+	}
+
+	/**
+	 * Words typed into the review bar, made safe to send (1.226.7). A typed
+	 * link to anywhere but this site stays text rather than becoming one of
+	 * our branded buttons, and nobody can type a button token of their own.
+	 * A link to the portal still becomes its button, as the wording expects.
+	 */
+	public static function shield_raw( $message ) {
+		$message = str_replace( '%%', '%', (string) $message );
+		$plain   = array();
+		$run     = bin2hex( random_bytes( 6 ) );
+		$home    = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
+		$message = preg_replace_callback( '#https?://[^\s<>"]+#i', function ( $m ) use ( &$plain, $run, $home ) {
+			$host = strtolower( (string) wp_parse_url( $m[0], PHP_URL_HOST ) );
+			if ( '' !== $home && $host === $home ) return $m[0];
+			$token           = '%%BFTD_RAW_' . $run . '_' . count( $plain ) . '%%';
+			$plain[ $token ] = $m[0];
+			return $token;
+		}, $message );
+		return array( $message, $plain );
 	}
 
 	public static function button_token( $url, $label ) {

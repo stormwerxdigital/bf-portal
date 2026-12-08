@@ -136,7 +136,18 @@ class BFTD_Attachments {
 
 			if ( ! $attach_id ) continue;
 
-			wp_update_attachment_metadata( $attach_id, wp_generate_attachment_metadata( $attach_id, $moved['file'] ) );
+			// A phone photo carries where and when it was taken; that goes
+			// before anything else reads the file (1.226.7).
+			self::strip_metadata( $moved['file'], $moved['type'] );
+			// No preview pages rendered from a family's PDF (1.226.7): making
+			// them hands an uploaded file to Ghostscript, and nothing here
+			// shows them; the file opens as itself.
+			add_filter( 'fallback_intermediate_image_sizes', '__return_empty_array', 99 );
+			try {
+				wp_update_attachment_metadata( $attach_id, wp_generate_attachment_metadata( $attach_id, $moved['file'] ) );
+			} finally {
+				remove_filter( 'fallback_intermediate_image_sizes', '__return_empty_array', 99 );
+			}
 			update_post_meta( $attach_id, self::LINK_KEY, (int) $comment_id );
 			update_post_meta( $attach_id, self::NAME_KEY, $original );
 
@@ -150,6 +161,49 @@ class BFTD_Attachments {
 
 	private static function random_name() {
 		return bin2hex( random_bytes( 16 ) );
+	}
+
+	/**
+	 * Drop a photo's EXIF and other metadata (GPS position, camera, time)
+	 * in place, turning it the right way up first so nothing looks different
+	 * (1.226.7). The colour profile is kept. Best effort: a file either
+	 * library cannot read is left as it came.
+	 *
+	 * @return bool whether the file was rewritten
+	 */
+	public static function strip_metadata( $path, $mime ) {
+		if ( ! in_array( $mime, array( 'image/jpeg', 'image/png', 'image/webp' ), true ) || ! is_file( $path ) ) return false;
+		if ( ! apply_filters( 'bftd_strip_attachment_metadata', true, $path, $mime ) ) return false;
+		try {
+			if ( class_exists( 'Imagick' ) ) {
+				$im = new Imagick( $path );
+				$turn = array( 3 => 180, 6 => 90, 8 => -90 );
+				$o = (int) $im->getImageOrientation();
+				if ( isset( $turn[ $o ] ) ) $im->rotateImage( 'transparent', $turn[ $o ] );
+				$icc = array();
+				try { $icc = $im->getImageProfiles( 'icc', true ); } catch ( Exception $e ) { $icc = array(); }
+				$im->stripImage();
+				if ( ! empty( $icc['icc'] ) ) $im->profileImage( 'icc', $icc['icc'] );
+				$im->setImageOrientation( 1 );
+				$ok = $im->writeImage( $path );
+				$im->clear();
+				return (bool) $ok;
+			}
+			if ( 'image/jpeg' === $mime && function_exists( 'imagecreatefromjpeg' ) ) {
+				$img = @imagecreatefromjpeg( $path );
+				if ( ! $img ) return false;
+				$o = 1;
+				if ( function_exists( 'exif_read_data' ) ) { $x = @exif_read_data( $path ); $o = (int) ( $x['Orientation'] ?? 1 ); }
+				$turn = array( 3 => 180, 6 => -90, 8 => 90 );   // GD turns the other way
+				if ( isset( $turn[ $o ] ) ) $img = imagerotate( $img, $turn[ $o ], 0 );
+				$ok = imagejpeg( $img, $path, 90 );   // GD writes no EXIF
+				imagedestroy( $img );
+				return (bool) $ok;
+			}
+		} catch ( Throwable $e ) {
+			return false;
+		}
+		return false;   // PNG and WebP without Imagick: little metadata, left as is
 	}
 
 	/**
@@ -304,6 +358,7 @@ class BFTD_Attachments {
 	public static function hide_from_library( $args ) {
 		if ( self::sees_all() ) return $args;
 		$args['meta_query'] = self::exclude( $args['meta_query'] ?? array() );
+		if ( self::own_only() ) $args['author'] = get_current_user_id();   // (1.226.7)
 		return $args;
 	}
 
@@ -313,6 +368,7 @@ class BFTD_Attachments {
 		if ( ! is_admin() || 'upload.php' !== $pagenow || ! $q->is_main_query() ) return;
 		if ( self::sees_all() ) return;
 		$q->set( 'meta_query', self::exclude( $q->get( 'meta_query' ) ) );
+		if ( self::own_only() ) $q->set( 'author', get_current_user_id() );   // (1.226.7)
 	}
 
 	/**
@@ -355,6 +411,81 @@ class BFTD_Attachments {
 	}
 
 	/* ------------------------------------------------------------------ */
+	/* Work samples (1.226.7)                                              */
+	/* ------------------------------------------------------------------ */
+
+	/*
+	 * A work sample or a media field stores an attachment id, and the report
+	 * draws that id as an image with its plain file address. The id was taken
+	 * as posted, so any id would do: a message file from another family's
+	 * conversation (ids count up, so they are easy to guess) came back as a
+	 * picture with its address on the page. Now an id has to be an image that
+	 * is not a message file, and one that belongs with the record.
+	 */
+
+	/** An image, and never a file somebody attached to a message. */
+	public static function is_work_image( $attach_id ) {
+		$attach_id = (int) $attach_id;
+		if ( $attach_id <= 0 || 'attachment' !== get_post_type( $attach_id ) ) return false;
+		if ( get_post_meta( $attach_id, self::LINK_KEY, true ) ) return false;
+		return (bool) wp_attachment_is_image( $attach_id );
+	}
+
+	/** The student a record (or the record an upload hangs off) is about; 0 for none. */
+	private static function student_of( $post_id ) {
+		$post_id = (int) $post_id;
+		if ( ! $post_id || ! class_exists( 'BFTD_CPT' ) ) return 0;
+		if ( 0 !== strpos( (string) get_post_type( $post_id ), 'bftd_' ) ) return 0;
+		return (int) BFTD_CPT::student_id( $post_id );
+	}
+
+	/**
+	 * May this image be drawn on this record? Not a message file, and not a
+	 * piece of another child's work: an upload that hangs off a different
+	 * student's record stays on that student's pages. An image uploaded on its
+	 * own, or on a page that is not about a student, is anybody's.
+	 */
+	public static function shows_on( $attach_id, $record_id = 0 ) {
+		if ( ! self::is_work_image( $attach_id ) ) return false;
+		$parent = (int) get_post_field( 'post_parent', (int) $attach_id );
+		if ( ! $parent || $parent === (int) $record_id ) return true;
+		$theirs = self::student_of( $parent );
+		return ! $theirs || $theirs === self::student_of( $record_id );
+	}
+
+	/**
+	 * May the person saving put this image on this record? One the record
+	 * already had stays. A new one must be drawable here (above), and either
+	 * hang off this record or this student, or be their own upload or an
+	 * image they could edit.
+	 */
+	public static function may_attach( $attach_id, $record_id, $kept = array() ) {
+		$attach_id = (int) $attach_id;
+		if ( ! self::is_work_image( $attach_id ) ) return false;
+		if ( in_array( $attach_id, array_map( 'intval', (array) $kept ), true ) ) return true;
+		if ( ! self::shows_on( $attach_id, $record_id ) ) return false;
+		$parent = (int) get_post_field( 'post_parent', $attach_id );
+		$theirs = self::student_of( $parent );
+		if ( $parent && $record_id && ( $parent === (int) $record_id || ( $theirs && $theirs === self::student_of( $record_id ) ) ) ) return true;
+		// Their own upload, or one they could edit anyway.
+		if ( get_current_user_id() && (int) get_post_field( 'post_author', $attach_id ) === get_current_user_id() ) return true;
+		return current_user_can( 'edit_post', $attach_id );
+	}
+
+	/**
+	 * The media window, for somebody who is not a manager: the images they
+	 * uploaded themselves (1.226.7). Every family's work samples used to be in
+	 * every tutor's picker. Filterable, for a practice that wants tutors to
+	 * share a library: return false from bftd_media_own_only.
+	 */
+	private static function own_only( $user_id = 0 ) {
+		$user_id = $user_id ? (int) $user_id : get_current_user_id();
+		if ( ! $user_id || self::sees_all( $user_id ) ) return false;
+		if ( class_exists( 'BFTD_Roles' ) && BFTD_Roles::can_manage( $user_id ) ) return false;
+		return (bool) apply_filters( 'bftd_media_own_only', true, $user_id );
+	}
+
+	/* ------------------------------------------------------------------ */
 	/* Moving files uploaded before 1.226.4                                */
 	/* ------------------------------------------------------------------ */
 
@@ -369,7 +500,7 @@ class BFTD_Attachments {
 	 * @return array counts: moved, would, already, missing, failed
 	 */
 	public static function migrate( $apply = false, $ids = null ) {
-		$out = array( 'moved' => 0, 'would' => 0, 'already' => 0, 'missing' => 0, 'failed' => 0 );
+		$out = array( 'moved' => 0, 'would' => 0, 'already' => 0, 'missing' => 0, 'failed' => 0, 'retitled' => 0 );
 		if ( $apply && ! self::protect_dir() ) {
 			$out['failed'] = -1;
 			return $out;
@@ -385,8 +516,31 @@ class BFTD_Attachments {
 		}
 		foreach ( (array) $ids as $id ) {
 			$out[ self::migrate_one( (int) $id, $apply ) ]++;
+			// Its title too, wherever the file is (1.226.7). Files uploaded
+			// before 1.226.6 carry the name they came with as their title and
+			// slug, which the attachment page and admin lists show.
+			if ( self::neutral_title( (int) $id, $apply ) ) $out['retitled']++;
 		}
 		return $out;
+	}
+
+	/**
+	 * Give a message file the neutral title and slug new ones get (1.226.7).
+	 * Written straight to the row, so no save hooks run on it. True when it
+	 * changed, or would change.
+	 */
+	public static function neutral_title( $id, $apply = false ) {
+		if ( ! (int) get_post_meta( $id, self::LINK_KEY, true ) ) return false;
+		$p = get_post( $id );
+		if ( ! $p || 'attachment' !== $p->post_type ) return false;
+		$title = __( 'Message attachment', 'bftd' );
+		$slug  = ( 0 === strpos( $p->post_name, 'message-attachment' ) || 0 === strpos( $p->post_name, 'bftd-file-' ) ) ? $p->post_name : 'bftd-file-' . (int) $id;
+		if ( $p->post_title === $title && $p->post_name === $slug ) return false;
+		if ( ! $apply ) return true;
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, array( 'post_title' => $title, 'post_name' => $slug ), array( 'ID' => (int) $id ) );
+		clean_post_cache( (int) $id );
+		return true;
 	}
 
 	/** One attachment: its file, every size, and the original of a scaled image. */
@@ -464,8 +618,9 @@ class BFTD_Attachments {
 		$apply = ! empty( $assoc['move'] );
 		$r     = self::migrate( $apply );
 		if ( -1 === $r['failed'] ) WP_CLI::error( 'The private folder could not be made or locked.' );
-		WP_CLI::log( sprintf( '%s %d, already private %d, file missing %d, failed %d.',
-			$apply ? 'Moved' : 'Would move', $apply ? $r['moved'] : $r['would'], $r['already'], $r['missing'], $r['failed'] ) );
+		WP_CLI::log( sprintf( '%s %d, already private %d, file missing %d, failed %d. %s %d.',
+			$apply ? 'Moved' : 'Would move', $apply ? $r['moved'] : $r['would'], $r['already'], $r['missing'], $r['failed'],
+			$apply ? 'Titles made neutral' : 'Titles to make neutral', $r['retitled'] ) );
 		if ( ! $apply && $r['would'] ) WP_CLI::log( 'Run again with --move to move them.' );
 		if ( $r['failed'] ) WP_CLI::warning( 'Some files could not be moved; they are where they were and still work.' );
 		else WP_CLI::success( 'Done.' );
