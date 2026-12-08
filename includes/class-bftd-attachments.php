@@ -25,6 +25,13 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  *     one as a post needs access to its conversation;
  *   - files already uploaded stay where they are until somebody runs
  *     `wp bftd private-attachments --move`, which moves them in.
+ *
+ * (1.226.10) Pictures of a child's work on their records (work samples,
+ * media fields, screenshots pasted into report text) are kept the same way;
+ * BFTD_Report_Images routes and marks them, and the signed link, the serving,
+ * the media lists, the caps and the attachment page here answer for them too,
+ * with "may this person see the student" in place of "may they see the
+ * conversation".
  */
 class BFTD_Attachments {
 
@@ -159,7 +166,8 @@ class BFTD_Attachments {
 		return $ids;
 	}
 
-	private static function random_name() {
+	/** Public since 1.226.10: report images are stored under the same kind of name. */
+	public static function random_name() {
 		return bin2hex( random_bytes( 16 ) );
 	}
 
@@ -274,9 +282,18 @@ class BFTD_Attachments {
 		return hash_hmac( 'sha256', $attach_id . '|' . $expires . '|' . $user_id . '|' . $size, wp_salt( 'auth' ) );
 	}
 
-	public static function signed_url( $attach_id, $size = 'full' ) {
-		$user_id = get_current_user_id();
-		$expires = time() + self::TTL;
+	/**
+	 * @param int $ttl seconds; 0 is the message files' 15 minutes. A longer one
+	 *                 is rounded up to the hour, so the same picture keeps the
+	 *                 same address for a while and the browser can cache it
+	 *                 (1.226.10, report images).
+	 */
+	public static function signed_url( $attach_id, $size = 'full', $ttl = 0 ) {
+		$user_id = self::link_user();
+		$expires = $ttl > 0
+			? (int) ( ceil( ( time() + (int) $ttl ) / HOUR_IN_SECONDS ) * HOUR_IN_SECONDS )
+			: time() + self::TTL;
+		$size    = sanitize_key( $size );   // what the serving end reads it back as
 		return add_query_arg( array(
 			'bftd_file' => (int) $attach_id,
 			'size'      => $size,
@@ -295,43 +312,90 @@ class BFTD_Attachments {
 	public static function maybe_serve() {
 		if ( empty( $_GET['bftd_file'] ) || empty( $_GET['sig'] ) ) return;
 
-		$id      = (int) $_GET['bftd_file'];
-		$expires = isset( $_GET['e'] ) ? (int) $_GET['e'] : 0;
-		$user    = isset( $_GET['u'] ) ? (int) $_GET['u'] : 0;
-		$size    = isset( $_GET['size'] ) ? sanitize_key( wp_unslash( $_GET['size'] ) ) : 'full';
-		$sig     = sanitize_text_field( wp_unslash( $_GET['sig'] ) );
-
-		if ( ! hash_equals( self::signature( $id, $expires, $user, $size ), $sig ) ) wp_die( 'That link is not valid.', 403 );
-		if ( $expires < time() ) wp_die( 'That link has expired. Open it again from the portal.', 403 );
-		if ( get_current_user_id() !== $user ) wp_die( 'That link was issued to someone else.', 403 );
-
-		$comment_id = (int) get_post_meta( $id, self::LINK_KEY, true );
-		$comment    = $comment_id ? get_comment( $comment_id ) : null;
-		if ( ! $comment || ! BFTD_Threads::can_access( $comment->comment_post_ID, $user ) ) {
-			wp_die( 'You do not have access to that file.', 403 );
+		$path = self::resolve( wp_unslash( $_GET ) );
+		if ( is_wp_error( $path ) ) {
+			$code = $path->get_error_data();
+			wp_die( esc_html( $path->get_error_message() ), (int) ( $code['status'] ?? 403 ) );
 		}
-
-		$path = get_attached_file( $id );
-		if ( 'thumbnail' === $size ) {
-			$meta = wp_get_attachment_metadata( $id );
-			if ( ! empty( $meta['sizes']['thumbnail']['file'] ) ) {
-				$path = dirname( $path ) . '/' . wp_basename( $meta['sizes']['thumbnail']['file'] );
-			}
-		}
-		if ( ! $path || ! file_exists( $path ) ) wp_die( 'That file is no longer here.', 404 );
+		$id = (int) $_GET['bftd_file'];
 
 		// The name it came with, not the random one on disk (1.226.4). Quotes and
 		// control characters out of the plain form; the full name in RFC 5987.
 		$name  = self::display_name( $id, $path );
 		$plain = preg_replace( '/[^\x20-\x7e]|["\\\\]/', '_', $name );
+		// A report image is asked for by the same viewer many times while the
+		// report is open; its address holds for the hour (1.226.10).
+		$report = class_exists( 'BFTD_Report_Images' ) && BFTD_Report_Images::is_private( $id );
 
 		header( 'Content-Type: ' . get_post_mime_type( $id ) );
 		header( 'Content-Length: ' . filesize( $path ) );
 		header( 'Content-Disposition: inline; filename="' . $plain . '"; filename*=UTF-8\'\'' . rawurlencode( $name ) );
 		header( 'X-Content-Type-Options: nosniff' );
-		header( 'Cache-Control: private, max-age=600' );
+		header( 'Cache-Control: private, max-age=' . ( $report ? 3600 : 600 ) );
 		readfile( $path );
 		exit;
+	}
+
+	/**
+	 * The checks behind maybe_serve, without the sending (1.226.10), so they
+	 * can be asked directly: the file to send, or why not.
+	 *
+	 * A message file needs access to its conversation; a report image
+	 * (BFTD_Report_Images) needs the viewer to be allowed to see its student.
+	 * Anything else is refused, as before.
+	 *
+	 * @param array $q bftd_file, size, u, e, sig
+	 * @return string|WP_Error
+	 */
+	public static function resolve( $q ) {
+		$id      = (int) ( $q['bftd_file'] ?? 0 );
+		$expires = (int) ( $q['e'] ?? 0 );
+		$user    = (int) ( $q['u'] ?? 0 );
+		$size    = isset( $q['size'] ) ? sanitize_key( (string) $q['size'] ) : 'full';
+		$sig     = sanitize_text_field( (string) ( $q['sig'] ?? '' ) );
+		$no      = function ( $msg, $status = 403 ) { return new WP_Error( 'bftd_file', $msg, array( 'status' => $status ) ); };
+
+		if ( ! $id || ! hash_equals( self::signature( $id, $expires, $user, $size ), $sig ) ) return $no( 'That link is not valid.' );
+		if ( $expires < time() ) return $no( 'That link has expired. Open it again from the portal.' );
+		if ( get_current_user_id() !== $user ) return $no( 'That link was issued to someone else.' );
+
+		$comment_id = (int) get_post_meta( $id, self::LINK_KEY, true );
+		if ( $comment_id ) {
+			$comment = get_comment( $comment_id );
+			if ( ! $comment || ! BFTD_Threads::can_access( $comment->comment_post_ID, $user ) ) return $no( 'You do not have access to that file.' );
+		} elseif ( ! class_exists( 'BFTD_Report_Images' ) || ! BFTD_Report_Images::is_private( $id ) || ! BFTD_Report_Images::can_view( $id, $user ) ) {
+			return $no( 'You do not have access to that file.' );
+		}
+
+		$path = self::size_path( $id, $size );
+		if ( ! $path || ! file_exists( $path ) ) return $no( 'That file is no longer here.', 404 );
+		return $path;
+	}
+
+	/**
+	 * The file on disk for one size (1.226.10: any size the image has, where
+	 * only the thumbnail was known). A size it does not have is the full file.
+	 */
+	public static function size_path( $id, $size = 'full' ) {
+		$path = get_attached_file( $id );
+		if ( ! $path || 'full' === $size ) return $path;
+		$meta = wp_get_attachment_metadata( $id );
+		foreach ( (array) ( $meta['sizes'] ?? array() ) as $name => $s ) {
+			if ( sanitize_key( $name ) === $size && ! empty( $s['file'] ) ) return dirname( $path ) . '/' . wp_basename( $s['file'] );
+		}
+		return $path;
+	}
+
+	/**
+	 * Who a link is made out to: the person signed in, or, while a senior
+	 * manager is viewing the portal as a client, the manager (1.226.10). The
+	 * page is drawn as the client but the browser fetching the pictures is
+	 * the manager's, so a link made out to the client was refused as issued
+	 * to someone else.
+	 */
+	private static function link_user() {
+		if ( class_exists( 'BFTD_View_As' ) && BFTD_View_As::active() && BFTD_View_As::viewer_id() ) return (int) BFTD_View_As::viewer_id();
+		return get_current_user_id();
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -344,11 +408,30 @@ class BFTD_Attachments {
 		return $user_id && user_can( $user_id, 'manage_options' );
 	}
 
-	/** The rule every media list gets: nothing that belongs to a message. */
+	/**
+	 * The rule every media list gets: nothing that belongs to a message. And
+	 * (1.226.10) a report image only for staff who can see its student: a
+	 * manager sees them all, a tutor their own students', anybody else none
+	 * (a family never browses the library; a visitor reading the REST media
+	 * list sees nothing of a child's).
+	 */
 	private static function exclude( $meta_query ) {
 		$ours = array( 'key' => self::LINK_KEY, 'compare' => 'NOT EXISTS' );
-		if ( empty( $meta_query ) || ! is_array( $meta_query ) ) return array( $ours );
-		return array( 'relation' => 'AND', $meta_query, $ours );
+		$also = self::report_clause();
+		if ( empty( $meta_query ) || ! is_array( $meta_query ) ) return $also ? array( 'relation' => 'AND', $ours, $also ) : array( $ours );
+		return $also ? array( 'relation' => 'AND', $meta_query, $ours, $also ) : array( 'relation' => 'AND', $meta_query, $ours );
+	}
+
+	/** The report-image part of exclude(), or null where it lets everything through (1.226.10). */
+	private static function report_clause( $user_id = 0 ) {
+		if ( ! class_exists( 'BFTD_Report_Images' ) ) return null;
+		$user_id = $user_id ? (int) $user_id : get_current_user_id();
+		if ( $user_id && class_exists( 'BFTD_Roles' ) && BFTD_Roles::can_manage( $user_id ) ) return null;
+		$none = array( 'key' => BFTD_Report_Images::KEY, 'compare' => 'NOT EXISTS' );
+		if ( ! $user_id || ! class_exists( 'BFTD_Roles' ) || ! BFTD_Roles::is_staff( $user_id ) ) return $none;
+		$students = array_map( 'absint', BFTD_Access::visible_student_ids( $user_id ) );
+		if ( ! $students ) return $none;
+		return array( 'relation' => 'OR', $none, array( 'key' => BFTD_Report_Images::KEY, 'value' => $students, 'compare' => 'IN' ) );
 	}
 
 	/**
@@ -386,7 +469,10 @@ class BFTD_Attachments {
 	public static function guard_attachment_page() {
 		if ( ! is_attachment() ) return;
 		$post = get_queried_object();
-		if ( ! $post instanceof WP_Post || ! get_post_meta( $post->ID, self::LINK_KEY, true ) ) return;
+		if ( ! $post instanceof WP_Post ) return;
+		// A report image the same way (1.226.10): restrict_caps answers for both.
+		$report = class_exists( 'BFTD_Report_Images' ) && BFTD_Report_Images::is_private( $post->ID );
+		if ( ! $report && ! get_post_meta( $post->ID, self::LINK_KEY, true ) ) return;
 		if ( current_user_can( 'read_post', $post->ID ) ) return;
 
 		global $wp_query;
@@ -402,6 +488,12 @@ class BFTD_Attachments {
 		if ( 'attachment' !== get_post_type( $id ) ) return $caps;
 
 		$comment_id = (int) get_post_meta( $id, self::LINK_KEY, true );
+		// A report image follows its student (1.226.10): whoever cannot see the
+		// child cannot open, edit or delete the picture of their work either.
+		if ( ! $comment_id && class_exists( 'BFTD_Report_Images' ) && BFTD_Report_Images::is_private( $id ) ) {
+			if ( ! self::sees_all( $user_id ) && ! BFTD_Report_Images::can_view( $id, $user_id ) ) $caps[] = 'do_not_allow';
+			return $caps;
+		}
 		if ( ! $comment_id ) return $caps;
 		if ( self::sees_all( $user_id ) ) return $caps;
 

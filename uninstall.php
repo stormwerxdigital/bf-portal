@@ -53,8 +53,8 @@ function bftd_uninstall_site() {
 		} while ( $ids );
 	}
 
-	// Message files that outlived their record.
-	foreach ( $wpdb->get_col( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_bftd_comment_id'" ) as $att ) {
+	// Message files, and pictures of a child's work (1.226.10), that outlived their record.
+	foreach ( $wpdb->get_col( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key IN ( '_bftd_comment_id', '_bftd_report_student' )" ) as $att ) {
 		wp_delete_attachment( (int) $att, true );
 	}
 

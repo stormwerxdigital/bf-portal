@@ -3,7 +3,7 @@
 The parent portal and the tutor back end for bftutoring.com. Built on the
 Stormwerx Client Dashboard architecture, adapted to a tutoring practice.
 
-Version 1.226.9 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
+Version 1.226.10 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
 
 Source of truth: <https://github.com/stormwerxdigital/bf-portal>, branch `main`.
 The plugin header carries `GitHub Plugin URI` and `Primary Branch`, so Git
@@ -752,6 +752,52 @@ Since 1.226.7 the same command also gives every message file the neutral
 title and slug new uploads get ("Message attachment"); files uploaded before
 1.226.6 carry the name they came with, which an attachment page and the admin
 lists show. Without `--move` it counts those too.
+
+### Pictures of students' work (1.226.10)
+
+`BFTD_Report_Images`. Work samples, media fields and screenshots pasted or
+dropped into a report's text used to land in `uploads/YYYY/MM/` under the
+name they came with (a pasted screenshot is `image.png`, `image-1.png`...).
+
+- An image uploaded to a student, or to a record about one (session,
+  diagnostic, progress report, also a new one not yet given its student), now
+  goes to `uploads/bftd-private/YYYY/MM/` under a random name, without its
+  EXIF, titled "Work sample", marked `_bftd_report_student` (and
+  `_bftd_report_record`). Images uploaded to the library (resources, skills,
+  activities), the brand settings or a page stay public. Other file types are
+  left as they were.
+- Every address WordPress gives for one (`wp_get_attachment_url`, every size
+  through `image_downsize`, srcset, the media window) is a signed link served
+  only to someone who may see that student: administrators and managers, a
+  tutor on the student, the student's family. Links are made out to the person
+  signed in and hold for six hours, rounded up to the hour. While a senior
+  manager views the portal as a client, links (message files too) are made out
+  to the manager, whose browser fetches them.
+- Report text stores the plain file address; a picture in it is swapped for a
+  signed link as it is drawn (`pre_kses`, `the_editor_content`) and swapped
+  back on save, so nothing stored expires.
+- The media window, Media Library and REST media list show these only to
+  staff who can see the student; a family never browses the library. The
+  attachment page, and the REST item, are not found for anyone else.
+- The same nginx rule as above covers them. Uploads already on the site stay
+  where they are until moved:
+
+```
+wp bftd report-images            # lists what would move, and what is left and why
+wp bftd report-images --move     # moves them (--batch=50, --limit=N)
+wp bftd report-images --undo     # puts every moved one back, text included
+```
+
+  Found through the records' gallery and media fields (rows included), the
+  files uploaded to them, and pictures in their text. Left alone, and listed:
+  message files, non-images, anything used for two students, and anything also
+  used outside a child's records (a library item, a page, the brand, the site
+  icon or logo, a setting). Each image and its sizes are copied, checked byte
+  for byte, switched over, the records' text rewritten, and only then are the
+  old files removed; what changed is kept on the image (`_bftd_report_moved`)
+  so a stopped run is finished by the next one and `--undo` can reverse it.
+  Administrators get a notice with the count and a button that moves the next
+  20.
 
 ### Data kept, exported and erased (1.226.7)
 

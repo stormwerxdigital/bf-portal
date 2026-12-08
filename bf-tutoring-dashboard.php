@@ -5,7 +5,7 @@
  * Primary Branch: main
  * Plugin URI:  https://bftutoring.com
  * Description: The parent portal and the tutor back end for Brilliant Futures Tutoring. Reading diagnostics, living progress reports, lesson records, per-section conversations, a full activity log, and customisable email with send rules.
- * Version:     1.226.9
+ * Version:     1.226.10
  * Author:      Stormwerx Digital
  * Author URI:  https://stormwerxdigital.com
  * Text Domain: bftd
@@ -17,13 +17,13 @@
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'BFTD_VERSION', '1.226.9' );
+define( 'BFTD_VERSION', '1.226.10' );
 define( 'BFTD_PATH', plugin_dir_path( __FILE__ ) );
 define( 'BFTD_URL', plugin_dir_url( __FILE__ ) );
 
 foreach ( array(
 	'time', 'picks', 'schema', 'roles', 'cpt', 'access', 'audit', 'access-log',
-	'emails', 'notices', 'attachments', 'threads', 'fields', 'library', 'skills', 'activities', 'library-view', 'items',
+	'emails', 'notices', 'attachments', 'report-images', 'threads', 'fields', 'library', 'skills', 'activities', 'library-view', 'items',
 	'schedule', 'change-notify', 'autosave', 'crm', 'ghl', 'calendars', 'bookings', 'send-window', 'calendar-view', 'attendance', 'schools', 'school-billing', 'invoices', 'privacy', 'privacy-tools', 'session-appt', 'forecast', 'start-appt', 'tutor-notes', 'prefill', 'derived', 'charts', 'sample', 'report-view', 'preview', 'metaboxes', 'brand', 'admin-experience',
 	'pay-period', 'stat-holidays', 'pay', 'stat-pay', 'pay-profile', 'accessibility', 'panels', 'welcome', 'deactivate', 'hardening',
 	'availability', 'admin', 'students', 'sessions', 'oversight', 'timecards', 'settings', 'dashboard', 'view-as', 'ajax',
@@ -74,6 +74,7 @@ final class BFTD_Plugin {
 		BFTD_Emails::init();
 		BFTD_Notices::init();
 		BFTD_Attachments::init();
+		BFTD_Report_Images::init();   // pictures of a child's work kept private (1.226.10)
 		BFTD_Threads::init();
 		BFTD_Change_Notify::init();
 		BFTD_Autosave::init();

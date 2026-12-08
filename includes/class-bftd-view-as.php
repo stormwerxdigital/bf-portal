@@ -80,6 +80,11 @@ class BFTD_View_As {
 		return self::$client;
 	}
 
+	/** The staff member doing the viewing, or 0 (1.226.10: file links are made out to them). */
+	public static function viewer_id() {
+		return self::active() ? (int) self::$viewer : 0;
+	}
+
 	/** The arguments every portal link carries while viewing, so the view holds as you move about. */
 	public static function link_args() {
 		if ( ! self::active() ) return array();
