@@ -3,7 +3,7 @@
 The parent portal and the tutor back end for bftutoring.com. Built on the
 Stormwerx Client Dashboard architecture, adapted to a tutoring practice.
 
-Version 1.226.11 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
+Version 1.226.12 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
 
 Source of truth: <https://github.com/stormwerxdigital/bf-portal>, branch `main`.
 The plugin header carries `GitHub Plugin URI` and `Primary Branch`, so Git
@@ -812,11 +812,11 @@ pages and posts, a PDF on a report, anything unattached.
   for a PDF or any other file too, titled "Student file"); anything else is
   marked `_bftd_private_media` and keeps its own title.
 - Who may open one: a child's file, as 1.226.10 (administrators and managers,
-  the student's tutors, the student's family). Anything else: anybody signed
-  in with a portal role, staff or family (`BFTD_Roles::is_portal_user`). A
-  signed-out visitor, or an account with no portal role, never; the REST item
-  and the attachment page are not found for them. The media window, Media
-  Library and REST media list show private files to staff only.
+  the student's tutors, the student's family). Anything else: since 1.226.12,
+  staff, whoever uploaded it, and a family only where it is shown to them
+  (below). A signed-out visitor, or an account with no portal role, never; the
+  REST item and the attachment page are not found for them. The media window,
+  Media Library and REST media list show private files to staff only.
 - A PDF or a picture opens in the browser; anything else (Word, text, SVG) is
   sent as a download. Every file goes with its own type and `nosniff`. A
   PDF's preview pictures, where the server made them, are served as pictures.
@@ -829,6 +829,49 @@ pages and posts, a PDF on a report, anything unattached.
   content, block comments included, so a cover or file block still checks
   out) and the file addresses are put back on save (`content_save_pre`), so
   nothing stored expires.
+
+#### Who opens a file that is not a child's (1.226.12)
+
+1.226.11 opened every file marked `_bftd_private_media` to anybody signed in
+with a portal role. The live dry run showed most of those 98 files were still
+children's work that no report used any more (pasted then taken out, never
+used), so a family could be handed any of them. Now
+(`BFTD_Report_Images::can_view`, the same answer for the serving, the signed
+link, the caps, the REST item, the attachment page and the media window):
+
+- administrators and staff (`BFTD_Roles::is_staff`): yes;
+- whoever uploaded it: yes;
+- a family: only if the file is attached to (`post_parent`) or used by
+  something that family can see (`family_sees_post`): a published resource;
+  a published activity on a published session of one of their children; a
+  published record of one of their children (or the child); a published page
+  or post with no password, or a private one they may read; a published
+  pattern, template or navigation, a widget, the theme's settings or one of
+  the portal's own settings (`bftd_*`), which every page draws. "Used by" is a
+  gallery or media field (rows included), a featured image, or the file's
+  address, signed link or `wp-image-N` in a post's content, excerpt or any
+  field. A skill is never shown to a family; a draft never;
+- anybody else, and anybody signed out: no.
+
+A child's file with no student yet is as before: its uploader and the
+managers.
+
+The link is only made for somebody who may open the file:
+`wp_get_attachment_url` and every size are empty for anybody else (so
+`wp_get_attachment_image` draws nothing), and HTML drawn for them loses the
+address (the `src` or `href` comes out). Text being edited or saved (the
+classic and block editors, a report's rich fields, `content_save_pre`) keeps
+an address it cannot sign exactly as it was, so nothing is lost on save.
+While a manager views the portal as a family, a file is drawn only if the
+family could see it, and its link is made out to the manager.
+
+Which posts use which file is worked out once (`uses_index`, the transient
+`bftd_private_media_uses`, six hours at most) and thrown away when a post is
+saved or written, a field that holds a file or an address is written, a file
+is marked, moved or made public, or one of those settings changes. Only a
+family asking about a file its parent does not answer for reads it; staff,
+public files (one `strpos`, as before) and HTML with no private address in it
+never do.
 
 What stays public, and why (`BFTD_Report_Images::public_ids()`, filterable
 with `bftd_public_media`). Only what is fetched without anybody signed in:

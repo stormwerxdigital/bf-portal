@@ -686,8 +686,13 @@ class BFTD_Dashboard {
 						// track and the number are filing references for a
 						// cabinet they have never seen.
 						?>
+						<?php
+						// The note is rich text since the notes editor (tags, and spans pasted from
+						// Google Docs), so it is shown here as its words, not its markup (1.226.12).
+						$note_text = trim( preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( str_replace( array( '</p>', '<br>', '<br />', '</li>' ), ' ', (string) $a['note'] ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
+						?>
 						<li class="bf-tag"><?php echo esc_html( $a['name'] ); ?><?php
-							echo '' !== $a['note'] ? ' <i>' . esc_html( $a['note'] ) . '</i>' : '';
+							echo '' !== $note_text ? ' <i>' . esc_html( $note_text ) . '</i>' : '';
 						?></li>
 					<?php endforeach; ?>
 				</ul>

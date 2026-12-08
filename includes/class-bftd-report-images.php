@@ -36,7 +36,8 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  *     is marked KEY and follows the child, as above;
  *   - anything else is marked PRIVATE_KEY and is opened by anybody signed in
  *     with a portal role, staff or family (BFTD_Roles::is_portal_user). A
- *     signed-out visitor never;
+ *     signed-out visitor never. (1.226.12: a family only where it is shown
+ *     to them, below);
  *   - the few files that have to be fetched without a session stay public:
  *     the portal and login logos, the site icon and the site logo (the sign
  *     in screen, the browser tab), and any file an email template or the
@@ -50,11 +51,42 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  *   - `wp bftd private-media` (report-images still works) moves the rest of
  *     the library over, pictures of children's work first, with the same
  *     copy, check, switch, rewrite and only then delete, and --undo.
+ *
+ * (1.226.12) "Anybody signed in" was too wide for the rest: most of the files
+ * that are not a child's by the record they were uploaded to are still
+ * children's work (a screenshot pasted into a report then taken out, a PDF
+ * never used), and a family could be handed any of them. Now a file marked
+ * PRIVATE_KEY opens for:
+ *
+ *   - staff and administrators;
+ *   - whoever uploaded it;
+ *   - a family only where it is shown to them: attached to, or used by (a
+ *     gallery or media field, a featured image, its address or wp-image-N in
+ *     the text or a field), something that family can see. A published
+ *     resource; an activity on a published session of one of their
+ *     children; a record of one of their children; a published page or post;
+ *     a template, pattern or widget, or a portal setting's text, which every
+ *     page carries. family_sees_post() is that rule; which posts use which
+ *     file is worked out once and kept (uses_index), and thrown away when a
+ *     post, a field or a setting that could change it is saved;
+ *   - nobody signed out, and no account without a portal role.
+ *
+ * And the rule is asked before a link is made, not only when it is used: a
+ * signed link is made only for somebody who may open the file (url() is ''
+ * otherwise), so a page drawn for a family who may not see a file carries no
+ * address for it at all. Where the text is being edited or saved, an address
+ * that cannot be signed is left as it was, so nothing is lost on save.
  */
 class BFTD_Report_Images {
 
-	/** On any other private file (1.226.11): 1. Opened by anybody signed in with a portal role. */
+	/** On any other private file (1.226.11): 1. Opened by staff, its uploader, and a family it is shown to (1.226.12). */
 	const PRIVATE_KEY = '_bftd_private_media';
+	/** Which posts use which of those files (1.226.12): see uses_index(). */
+	const USES_KEY    = 'bftd_private_media_uses';
+	/** Kept this long at most, whatever else happens; dropped sooner when something it was read from changes. */
+	const USES_TTL    = 21600;
+	/** Post types drawn on every page, whoever is reading it (1.226.12). */
+	const SITE_TYPES  = array( 'wp_block', 'wp_template', 'wp_template_part', 'wp_navigation' );
 	/** The size a PDF's preview picture is asked for by: its own "full", which is not the PDF (1.226.11). */
 	const PREVIEW     = 'full-preview';
 	/** The blocks whose drawn HTML carries a file's address (1.226.11). */
@@ -84,6 +116,18 @@ class BFTD_Report_Images {
 	private static $public = null;
 	/** True while an address is being written back into HTML, so esc_url leaves it as it is (1.226.11). */
 	private static $quiet = false;
+	/** True while text is being edited or saved: an address this person may not have a link for is left as it was (1.226.12). */
+	private static $keep = false;
+	/** uses_index() once a request; null until asked or after it is thrown away (1.226.12). */
+	private static $uses = null;
+	/** Whether the kept index has already been thrown away on this request (1.226.12). */
+	private static $dropped = false;
+	/** may_open_general() answers, user => id => bool (1.226.12). */
+	private static $seen = array();
+	/** A family's children and the activities on their published sessions, user => array (1.226.12). */
+	private static $family = array();
+	/** The meta keys whose change can change uses_index() (1.226.12). */
+	private static $watched = null;
 
 	public static function init() {
 		add_filter( 'wp_handle_upload_prefilter', array( __CLASS__, 'route_upload' ), 99 );
@@ -96,9 +140,11 @@ class BFTD_Report_Images {
 		add_filter( 'image_downsize', array( __CLASS__, 'downsize' ), 10, 3 );
 		add_filter( 'wp_get_attachment_image_attributes', array( __CLASS__, 'image_attributes' ), 10, 3 );
 		add_filter( 'wp_get_original_image_url', array( __CLASS__, 'original_url' ), 10, 2 );
+		// A file this person may not open has no address, so no picture (1.226.12).
+		add_filter( 'wp_get_attachment_image_src', array( __CLASS__, 'no_src' ), 99, 1 );
 
 		add_filter( 'pre_kses', array( __CLASS__, 'sign_html' ), 10, 1 );
-		add_filter( 'the_editor_content', array( __CLASS__, 'sign_html' ), 5, 1 );   // before format_for_editor escapes it
+		add_filter( 'the_editor_content', array( __CLASS__, 'sign_for_editor' ), 5, 1 );   // before format_for_editor escapes it
 		add_filter( 'rest_prepare_attachment', array( __CLASS__, 'rest_guard' ), 10, 2 );
 
 		// Pages, posts, templates and widgets as they are drawn (1.226.11). Late,
@@ -111,8 +157,21 @@ class BFTD_Report_Images {
 		add_filter( 'clean_url', array( __CLASS__, 'sign_clean_url' ), 99, 3 );
 		// What the block editor loads, and what any editor saves (1.226.11).
 		add_action( 'rest_api_init', array( __CLASS__, 'rest_editor_hooks' ) );
+		// Saving (1.226.12): kses signs on its way through, and an address this
+		// person cannot have a link for is kept, not dropped, until it is put back.
+		add_filter( 'content_save_pre', array( __CLASS__, 'start_keeping' ), 0, 1 );
+		add_filter( 'excerpt_save_pre', array( __CLASS__, 'start_keeping' ), 0, 1 );
 		add_filter( 'content_save_pre', array( __CLASS__, 'unsign_slashed' ), 99, 1 );
 		add_filter( 'excerpt_save_pre', array( __CLASS__, 'unsign_slashed' ), 99, 1 );
+
+		// Which posts use which file (1.226.12): thrown away when that could change.
+		add_action( 'clean_post_cache', array( __CLASS__, 'post_changed' ), 10, 2 );
+		foreach ( array( 'added_post_meta', 'updated_post_meta', 'deleted_post_meta' ) as $hook ) {
+			add_action( $hook, array( __CLASS__, 'meta_changed' ), 10, 4 );
+		}
+		add_action( 'added_option', array( __CLASS__, 'option_changed' ), 10, 2 );
+		add_action( 'updated_option', array( __CLASS__, 'option_changed' ), 10, 3 );
+		add_action( 'deleted_option', array( __CLASS__, 'option_changed' ), 10, 1 );
 
 		// The files that stay public, kept public when they are chosen (1.226.11).
 		$brand = class_exists( 'BFTD_Brand' ) ? BFTD_Brand::OPTION_KEY : 'bftd_brand';
@@ -179,13 +238,14 @@ class BFTD_Report_Images {
 	 * administrator or manager, a tutor on the student (BFTD_Access), the
 	 * student's own family. Until the record has a student, whoever uploaded
 	 * it and the managers.
+	 *
+	 * (1.226.12) Anything that is not a child's: may_open_general().
 	 */
 	public static function can_view( $id, $user_id = 0 ) {
 		$user_id = $user_id ? (int) $user_id : get_current_user_id();
 		if ( ! $user_id ) return false;
 		if ( user_can( $user_id, 'manage_options' ) ) return true;
-		// Anything that is not a child's: whoever is signed in with a portal role (1.226.11).
-		if ( ! self::is_child_media( $id ) ) return BFTD_Roles::is_portal_user( $user_id );
+		if ( ! self::is_child_media( $id ) ) return self::may_open_general( (int) $id, $user_id );
 		$student = self::student_for( $id );
 		if ( ! $student ) {
 			return BFTD_Roles::can_manage( $user_id ) || (int) get_post_field( 'post_author', (int) $id ) === $user_id;
@@ -193,6 +253,252 @@ class BFTD_Report_Images {
 		if ( BFTD_CPT::STUDENT !== get_post_type( $student ) ) return false;
 		if ( BFTD_Roles::is_staff( $user_id ) ) return BFTD_Access::can_staff_view( $student, $user_id );
 		return in_array( $user_id, BFTD_CPT::client_ids( $student ), true );
+	}
+
+	/**
+	 * A private file that is not a child's by its record (1.226.12): staff
+	 * (administrators are answered before this), whoever uploaded it, and a
+	 * family only where it is shown to them (family_sees). Nobody without a
+	 * portal role. Once a request for each person and file.
+	 */
+	private static function may_open_general( $id, $user_id ) {
+		if ( isset( self::$seen[ $user_id ][ $id ] ) ) return self::$seen[ $user_id ][ $id ];
+		$ok = false;
+		if ( BFTD_Roles::is_portal_user( $user_id ) ) {
+			$ok = BFTD_Roles::is_staff( $user_id )
+				|| (int) get_post_field( 'post_author', $id ) === $user_id
+				|| self::family_sees( $id, $user_id );
+		}
+		return self::$seen[ $user_id ][ $id ] = $ok;
+	}
+
+	/**
+	 * Is the file shown in anything this family can see (1.226.12)? The post
+	 * it was uploaded to, asked first because it costs nothing, then every
+	 * post the kept index says uses it. 0 there is a setting's text, a widget
+	 * or the theme's: on every page.
+	 */
+	private static function family_sees( $id, $user_id ) {
+		$parent = (int) get_post_field( 'post_parent', $id );
+		if ( $parent && self::family_sees_post( $parent, $user_id ) ) return true;
+		$idx = self::uses_index();
+		foreach ( array_keys( $idx['uses'][ $id ] ?? array() ) as $post_id ) {
+			if ( 0 === (int) $post_id ) return true;
+			if ( (int) $post_id !== $parent && self::family_sees_post( (int) $post_id, $user_id ) ) return true;
+		}
+		return false;
+	}
+
+	/**
+	 * Can this family see this post (1.226.12)? What the portal draws for them:
+	 *
+	 *   - a published resource (the resource screens show every one);
+	 *   - a published activity on a published session of one of their
+	 *     children (the session draws its description); a skill, never;
+	 *   - a published record of one of their children, or the child;
+	 *   - a published pattern, template or navigation, which every page draws;
+	 *   - a page or post anybody may read (published, no password), or a
+	 *     private one they may read.
+	 *
+	 * Nothing else of ours (an invoice, a pay entry) and no draft.
+	 */
+	public static function family_sees_post( $post_id, $user_id ) {
+		$post = get_post( (int) $post_id );
+		if ( ! $post || in_array( $post->post_type, array( 'attachment', 'revision' ), true ) ) return false;
+		$type = (string) $post->post_type;
+		if ( 0 === strpos( $type, 'bftd_' ) ) {
+			if ( 'publish' !== $post->post_status ) return false;
+			if ( BFTD_CPT::RESOURCE === $type ) return true;
+			if ( class_exists( 'BFTD_Activities' ) && BFTD_Activities::POST_TYPE === $type ) {
+				return isset( self::family( $user_id )['activities'][ (int) $post->ID ] );
+			}
+			if ( in_array( $type, BFTD_Access::library_types(), true ) ) return false;
+			$student = (int) BFTD_CPT::student_id( $post->ID );
+			return $student > 0 && isset( self::family( $user_id )['students'][ $student ] );
+		}
+		if ( in_array( $type, self::SITE_TYPES, true ) ) return 'publish' === $post->post_status;
+		if ( '' !== (string) $post->post_password ) return false;
+		if ( is_post_publicly_viewable( $post ) ) return true;
+		return 'private' === $post->post_status && user_can( $user_id, 'read_post', $post->ID );
+	}
+
+	/** A family's children (published, as the portal shows them) and the activities on their published sessions, once a request (1.226.12). */
+	private static function family( $user_id ) {
+		if ( isset( self::$family[ $user_id ] ) ) return self::$family[ $user_id ];
+		$students = array_map( 'intval', BFTD_CPT::students_for_client( $user_id ) );
+		$acts     = array();
+		if ( $students ) {
+			global $wpdb;
+			$in   = implode( ',', $students );
+			$rows = $wpdb->get_col( $wpdb->prepare(
+				"SELECT a.meta_value FROM {$wpdb->postmeta} a
+				 JOIN {$wpdb->posts} p ON p.ID = a.post_id
+				 JOIN {$wpdb->postmeta} s ON s.post_id = p.ID AND s.meta_key = %s
+				 WHERE a.meta_key = %s AND p.post_type = %s AND p.post_status = 'publish' AND s.meta_value IN ($in)", // phpcs:ignore WordPress.DB.PreparedSQL -- ints
+				BFTD_CPT::STUDENT_KEY, BFTD_Schema::meta_key( 'session', 'activities' ), BFTD_CPT::SESSION
+			) );
+			foreach ( $rows as $v ) {
+				foreach ( (array) maybe_unserialize( $v ) as $row ) {
+					if ( is_array( $row ) && ! empty( $row['id'] ) ) $acts[ (int) $row['id'] ] = true;
+				}
+			}
+		}
+		return self::$family[ $user_id ] = array( 'students' => array_fill_keys( $students, true ), 'activities' => $acts );
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Which posts use which file (1.226.12)                               */
+	/* ------------------------------------------------------------------ */
+
+	/**
+	 * Every private file that is not a child's, and the posts that use it:
+	 * array( 'uses' => id => post => true, 'posts' => post => true ). Post 0
+	 * is a setting, a widget or the theme. Read from:
+	 *
+	 *   - every gallery and media field (rows included) and featured image;
+	 *   - the text of every post (content and excerpt) and every post field:
+	 *     its address under bftd-private (any size: the random name is the
+	 *     file's), a signed link's id, a wp-image-N class;
+	 *   - the widgets, the theme's settings and the portal's own settings.
+	 *
+	 * Worked out the first time a family asks about a file that is not on a
+	 * post of theirs by its parent, then kept (a transient), and thrown away
+	 * whenever a post is saved, a field that holds a file is written, one of
+	 * these files is marked, moved or made public, or one of those settings
+	 * changes. Staff, public files and HTML with no private file in it never
+	 * ask for it.
+	 */
+	public static function uses_index() {
+		if ( null !== self::$uses ) return self::$uses;
+		$got = get_transient( self::USES_KEY );
+		if ( is_array( $got ) && isset( $got['uses'], $got['posts'] ) ) return self::$uses = $got;
+		self::$uses = self::build_uses();
+		set_transient( self::USES_KEY, self::$uses, self::USES_TTL );
+		self::$dropped = false;
+		return self::$uses;
+	}
+
+	/** uses_index() worked out from the database. */
+	public static function build_uses() {
+		global $wpdb;
+		$out  = array( 'uses' => array(), 'posts' => array() );
+		$ids  = array();
+		$stem = array();
+		$rows = $wpdb->get_results( $wpdb->prepare(
+			"SELECT f.post_id, f.meta_value FROM {$wpdb->postmeta} f
+			 JOIN {$wpdb->postmeta} k ON k.post_id = f.post_id AND k.meta_key = %s
+			 WHERE f.meta_key = '_wp_attached_file'", self::PRIVATE_KEY
+		) );
+		foreach ( $rows as $r ) {
+			$ids[ (int) $r->post_id ] = true;
+			$rel = (string) $r->meta_value;
+			$stem[ dirname( $rel ) . '/' . preg_replace( '/[-.].*$/', '', wp_basename( $rel ) ) ] = (int) $r->post_id;
+		}
+		if ( ! $ids ) return $out;
+		$note = function ( $id, $post_id ) use ( &$out, $ids ) {
+			$id = (int) $id;
+			if ( ! isset( $ids[ $id ] ) ) return;
+			$out['uses'][ $id ][ (int) $post_id ] = true;
+			if ( $post_id ) $out['posts'][ (int) $post_id ] = true;
+		};
+		$in_text = function ( $text, $post_id ) use ( $note, $stem ) {
+			if ( preg_match_all( '#' . preg_quote( BFTD_Attachments::DIR, '#' ) . '/(\d{4}/\d{2})/([^/\s"\'<>?\#\\\\.-]+)#', $text, $m, PREG_SET_ORDER ) ) {
+				foreach ( $m as $x ) {
+					$k = BFTD_Attachments::DIR . '/' . $x[1] . '/' . $x[2];
+					if ( isset( $stem[ $k ] ) ) $note( $stem[ $k ], $post_id );
+				}
+			}
+			if ( preg_match_all( '/(?:bftd_file=|wp-image-)(\d+)/', $text, $m ) ) {
+				foreach ( $m[1] as $id ) $note( $id, $post_id );
+			}
+		};
+		$marks = array( '%' . $wpdb->esc_like( BFTD_Attachments::DIR . '/' ) . '%', '%' . $wpdb->esc_like( 'bftd_file=' ) . '%' );
+
+		// Fields that store ids, and featured images.
+		$fields = self::media_fields();
+		$fields['_thumbnail_id'] = array( 'type' => 'media' );
+		$in     = implode( ',', array_fill( 0, count( $fields ), '%s' ) );
+		foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT post_id, meta_key, meta_value FROM {$wpdb->postmeta} WHERE meta_key IN ($in)", array_keys( $fields ) ) ) as $r ) { // phpcs:ignore WordPress.DB.PreparedSQL
+			foreach ( BFTD_Fields::attachment_ids_in( maybe_unserialize( $r->meta_value ), $fields[ $r->meta_key ] ) as $id ) $note( $id, (int) $r->post_id );
+		}
+		// Text: every post's content and excerpt, every post's fields.
+		$posts = $wpdb->get_results( $wpdb->prepare(
+			"SELECT ID, post_content, post_excerpt FROM {$wpdb->posts}
+			 WHERE post_type NOT IN ('revision','attachment')
+			 AND ( post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s OR post_excerpt LIKE %s OR post_excerpt LIKE %s )",
+			$marks[0], $marks[1], '%' . $wpdb->esc_like( 'wp-image-' ) . '%', $marks[0], $marks[1]
+		) );
+		foreach ( $posts as $r ) $in_text( $r->post_content . "\n" . $r->post_excerpt, (int) $r->ID );
+		$meta = $wpdb->get_results( $wpdb->prepare(
+			"SELECT m.post_id, m.meta_value FROM {$wpdb->postmeta} m JOIN {$wpdb->posts} p ON p.ID = m.post_id
+			 WHERE p.post_type NOT IN ('revision','attachment') AND m.meta_key NOT IN (%s, %s) AND ( m.meta_value LIKE %s OR m.meta_value LIKE %s )",
+			self::MOVED_KEY, '_wp_attached_file', $marks[0], $marks[1]
+		) );
+		foreach ( $meta as $r ) $in_text( (string) $r->meta_value, (int) $r->post_id );
+		// Widgets, the theme's settings and the portal's own texts: on every page.
+		$opts = $wpdb->get_results( $wpdb->prepare(
+			"SELECT option_name, option_value FROM {$wpdb->options}
+			 WHERE ( option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s ) AND ( option_value LIKE %s OR option_value LIKE %s )",
+			$wpdb->esc_like( 'widget_' ) . '%', $wpdb->esc_like( 'theme_mods_' ) . '%', $wpdb->esc_like( 'bftd_' ) . '%', $marks[0], $marks[1]
+		) );
+		foreach ( $opts as $r ) {
+			if ( self::USES_KEY === $r->option_name ) continue;
+			$in_text( (string) $r->option_value, 0 );
+		}
+		return $out;
+	}
+
+	/** Throw the kept index away, and what was worked out from it on this request (1.226.12). */
+	public static function forget_uses() {
+		self::$uses   = null;
+		self::$seen   = array();
+		self::$family = array();
+		self::$urls   = array();
+		if ( self::$dropped ) return;
+		self::$dropped = true;
+		delete_transient( self::USES_KEY );
+	}
+
+	/** clean_post_cache: every save, trash, delete and direct write of a post that is not a file or a revision (1.226.12). */
+	public static function post_changed( $post_id, $post = null ) {
+		$type = $post instanceof WP_Post ? $post->post_type : get_post_type( (int) $post_id );
+		if ( 'revision' === $type ) return;
+		if ( 'attachment' === $type ) {
+			// A file's own row: only its parent matters, which is read as it is; the answers on this request go.
+			self::$seen = array();
+			self::$urls = array();
+			return;
+		}
+		self::forget_uses();
+	}
+
+	/** A post's field written: only where it can say which file a post uses, or which files there are (1.226.12). */
+	public static function meta_changed( $meta_id, $object_id, $meta_key, $meta_value = '' ) {
+		if ( null === self::$watched ) {
+			self::$watched = array_fill_keys( array_merge( array_keys( self::media_fields() ), array( '_thumbnail_id', '_wp_attached_file', self::PRIVATE_KEY, self::KEY, BFTD_CPT::CLIENT_KEY, BFTD_CPT::STUDENT_KEY, BFTD_Schema::meta_key( 'session', 'activities' ) ) ), true );
+		}
+		if ( isset( self::$watched[ $meta_key ] ) || self::has_mark( $meta_value ) ) {
+			self::forget_uses();
+			return;
+		}
+		// A field that used to hold one and no longer does: the post was in the index.
+		if ( self::$dropped || '_edit_lock' === $meta_key || '_edit_last' === $meta_key ) return;
+		$idx = null !== self::$uses ? self::$uses : get_transient( self::USES_KEY );
+		if ( is_array( $idx ) && isset( $idx['posts'][ (int) $object_id ] ) ) self::forget_uses();
+	}
+
+	/** A widget, the theme's settings or one of the portal's settings changed, and held a private file before or after (1.226.12). */
+	public static function option_changed( $option, $a = null, $b = null ) {
+		$option = (string) $option;
+		if ( self::USES_KEY === $option || ( 0 !== strpos( $option, 'widget_' ) && 0 !== strpos( $option, 'theme_mods_' ) && 0 !== strpos( $option, 'bftd_' ) ) ) return;
+		if ( 1 === func_num_args() || self::has_mark( $a ) || self::has_mark( $b ) ) self::forget_uses();
+	}
+
+	/** Does a value (any shape) carry a private file's address or a signed link? */
+	private static function has_mark( $v ) {
+		if ( null === $v || is_bool( $v ) || is_int( $v ) ) return false;
+		$s = is_string( $v ) ? $v : maybe_serialize( $v );
+		return is_string( $s ) && ( false !== strpos( $s, BFTD_Attachments::DIR . '/' ) || false !== strpos( $s, 'bftd_file=' ) );
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -333,11 +639,34 @@ class BFTD_Report_Images {
 	/* The addresses handed out                                            */
 	/* ------------------------------------------------------------------ */
 
-	/** A signed address for one size, made once per request. */
+	/**
+	 * A signed address for one size, made once per request. (1.226.12) Only
+	 * for somebody who may open the file: '' for anybody else, so no link is
+	 * ever handed to somebody it would be refused to.
+	 */
 	public static function url( $id, $size = 'full' ) {
 		$k = (int) $id . '|' . $size . '|' . get_current_user_id();
-		if ( ! isset( self::$urls[ $k ] ) ) self::$urls[ $k ] = BFTD_Attachments::signed_url( (int) $id, $size, self::TTL );
+		if ( ! isset( self::$urls[ $k ] ) ) self::$urls[ $k ] = self::may_link( (int) $id ) ? BFTD_Attachments::signed_url( (int) $id, $size, self::TTL ) : '';
 		return self::$urls[ $k ];
+	}
+
+	/**
+	 * May a link to this file be made on this request (1.226.12)? The link is
+	 * made out to BFTD_Attachments::link_user(), who must be able to open it.
+	 * While a manager views the portal as a family, the page must also be
+	 * the family's: a file they could not see is not drawn for the manager
+	 * either.
+	 */
+	public static function may_link( $id ) {
+		$to = BFTD_Attachments::link_user();
+		if ( ! $to || ! self::can_view( $id, $to ) ) return false;
+		$me = get_current_user_id();
+		return $me === $to || self::can_view( $id, $me );
+	}
+
+	/** wp_get_attachment_image_src: a file with no address for this person is no picture, so wp_get_attachment_image draws nothing (1.226.12). */
+	public static function no_src( $image ) {
+		return is_array( $image ) && isset( $image[0] ) && '' === $image[0] ? false : $image;
 	}
 
 	/** The plain file address of one size: what report text stores. */
@@ -365,6 +694,8 @@ class BFTD_Report_Images {
 		if ( false !== $out ) return $out;
 		$rel = (string) get_post_meta( $id, '_wp_attached_file', true );
 		if ( 0 !== strpos( $rel, BFTD_Attachments::DIR . '/' ) || ! self::is_private( $id ) ) return $out;
+		// Nobody to make a link for (1.226.12): no address, which no_src turns into no picture.
+		if ( ! self::may_link( (int) $id ) ) return array( '', 0, 0, false );
 
 		$meta = wp_get_attachment_metadata( $id );
 		// A PDF (1.226.11): its preview pictures where it has them, as core
@@ -409,7 +740,7 @@ class BFTD_Report_Images {
 		$meta = wp_get_attachment_metadata( $attachment->ID );
 		if ( empty( $meta['width'] ) || empty( $meta['height'] ) || empty( $meta['sizes'] ) ) return $attr;
 		$src = image_downsize( $attachment->ID, $size );
-		if ( ! $src || ! $src[1] || ! $src[2] ) return $attr;
+		if ( ! $src || '' === $src[0] || ! $src[1] || ! $src[2] ) return $attr;
 
 		$max  = (int) apply_filters( 'max_srcset_image_width', 2048, array( $src[1], $src[2] ) );
 		$set  = array();
@@ -436,7 +767,7 @@ class BFTD_Report_Images {
 		return self::is_private( $id ) ? self::url( $id, 'full' ) : $url;
 	}
 
-	/** The REST media endpoint: one of these, asked for by somebody who cannot see the child, is not there. */
+	/** The REST media endpoint: one of these, asked for by somebody who cannot see the child, is not there. (1.226.12) Nor one that is not a child's, by may_open_general. */
 	public static function rest_guard( $response, $post ) {
 		if ( ! $post instanceof WP_Post || ! self::is_private( $post->ID ) || self::can_view( $post->ID ) ) return $response;
 		return new WP_Error( 'rest_post_invalid_id', __( 'Invalid post ID.' ), array( 'status' => 404 ) );
@@ -459,6 +790,38 @@ class BFTD_Report_Images {
 		return self::rewrite_block_attrs( self::rewrite_html( $html, true ), true );
 	}
 
+	/**
+	 * sign_html for text about to be edited (1.226.12): an address this person
+	 * may not have a link for stays as it is, rather than coming out, so
+	 * saving what the editor shows loses nothing.
+	 */
+	public static function sign_for_editor( $html ) {
+		$was        = self::$keep;
+		self::$keep = true;
+		try {
+			return self::sign_html( $html );
+		} finally {
+			self::$keep = $was;
+		}
+	}
+
+	/** wp_kses_post for a rich field being saved, the same way: signed links back to addresses, nothing dropped (1.226.12). */
+	public static function kses_for_save( $html ) {
+		$was        = self::$keep;
+		self::$keep = true;
+		try {
+			return self::unsign_html( wp_kses_post( $html ) );
+		} finally {
+			self::$keep = $was;
+		}
+	}
+
+	/** content_save_pre and excerpt_save_pre, first (1.226.12): kses runs after this, and unsign_slashed ends it. */
+	public static function start_keeping( $data ) {
+		self::$keep = true;
+		return $data;
+	}
+
 	/** The other way, for saving: a signed link back to the file address, which does not expire. */
 	public static function unsign_html( $html ) {
 		if ( ! is_string( $html ) || false === strpos( $html, 'bftd_file=' ) ) return $html;
@@ -471,6 +834,7 @@ class BFTD_Report_Images {
 	 * addresses again. Last, after kses (which signs as it passes pre_kses).
 	 */
 	public static function unsign_slashed( $data ) {
+		self::$keep = false;   // (1.226.12) the save's kses is done
 		if ( ! is_string( $data ) || false === strpos( $data, 'bftd_file=' ) ) return $data;
 		return wp_slash( self::unsign_html( wp_unslash( $data ) ) );
 	}
@@ -489,7 +853,16 @@ class BFTD_Report_Images {
 	public static function sign_clean_url( $url, $original = '', $context = 'display' ) {
 		if ( self::$quiet || 'display' !== $context || false === strpos( (string) $url, '/' . BFTD_Attachments::DIR . '/' ) ) return $url;
 		$hit = self::match( html_entity_decode( (string) $url ) );
-		return $hit ? esc_url( self::url( $hit[0], $hit[1] ) ) : $url;
+		if ( ! $hit ) return $url;
+		$to = self::url( $hit[0], $hit[1] );
+		// Nobody to make a link for (1.226.12): no address, unless it is being edited.
+		if ( '' === $to ) return self::$keep ? $url : '';
+		self::$quiet = true;
+		try {
+			return esc_url( $to );
+		} finally {
+			self::$quiet = false;
+		}
 	}
 
 	/** The REST answers the block editor loads a post from, for every type it edits (1.226.11). */
@@ -504,7 +877,7 @@ class BFTD_Report_Images {
 		if ( ! $response instanceof WP_REST_Response || ! $request instanceof WP_REST_Request || 'edit' !== $request['context'] ) return $response;
 		$d = $response->get_data();
 		foreach ( array( 'content', 'excerpt' ) as $k ) {
-			if ( isset( $d[ $k ]['raw'] ) && is_string( $d[ $k ]['raw'] ) ) $d[ $k ]['raw'] = self::sign_html( $d[ $k ]['raw'] );
+			if ( isset( $d[ $k ]['raw'] ) && is_string( $d[ $k ]['raw'] ) ) $d[ $k ]['raw'] = self::sign_for_editor( $d[ $k ]['raw'] );
 		}
 		$response->set_data( $d );
 		return $response;
@@ -555,13 +928,22 @@ class BFTD_Report_Images {
 				if ( ! is_string( $v ) || '' === $v ) continue;
 				$hit = self::match( $v, 'IMG' === $tag ? (string) $p->get_attribute( 'class' ) : '' );
 				if ( ! $hit || ( ! $sign && ! $hit[2] ) ) continue;
-				// set_attribute passes an address through esc_url, which
-				// sign_clean_url would sign straight back (1.226.11).
-				self::$quiet = true;
-				try {
-					$p->set_attribute( $attr, $sign ? self::url( $hit[0], $hit[1] ) : self::file_url( $hit[0], $hit[1] ) );
-				} finally {
-					self::$quiet = false;
+				$to = $sign ? self::url( $hit[0], $hit[1] ) : self::file_url( $hit[0], $hit[1] );
+				if ( '' === $to ) {
+					// Nobody to make a link for (1.226.12). Being edited or
+					// saved, it is left as it was; drawn, the address comes
+					// out, so the page carries nothing to the file.
+					if ( self::$keep ) continue;
+					$p->remove_attribute( $attr );
+				} else {
+					// set_attribute passes an address through esc_url, which
+					// sign_clean_url would sign straight back (1.226.11).
+					self::$quiet = true;
+					try {
+						$p->set_attribute( $attr, $to );
+					} finally {
+						self::$quiet = false;
+					}
 				}
 				if ( 'IMG' === $tag || 'SOURCE' === $tag ) {
 					$p->remove_attribute( 'srcset' );
@@ -597,8 +979,10 @@ class BFTD_Report_Images {
 		if ( ! is_string( $v ) || ( false === strpos( $v, '/' . BFTD_Attachments::DIR . '/' ) && false === strpos( $v, 'bftd_file=' ) ) ) return $v;
 		$hit = self::match( $v );
 		if ( ! $hit || ( ! $sign && ! $hit[2] ) ) return $v;
+		$to = $sign ? self::url( $hit[0], $hit[1] ) : self::file_url( $hit[0], $hit[1] );
+		if ( '' === $to && self::$keep ) return $v;   // (1.226.12) see rewrite_html
 		$changed = true;
-		return $sign ? self::url( $hit[0], $hit[1] ) : self::file_url( $hit[0], $hit[1] );
+		return $to;
 	}
 
 	/** Is this address on this site? A relative one is. */
@@ -1370,7 +1754,7 @@ class BFTD_Report_Images {
 	 * them, then every other file still at a public address.
 	 *
 	 *   'move'    => id => student   a child's, moved as before
-	 *   'general' => id => how       anything else, for anybody in the portal
+	 *   'general' => id => how       anything else, for the portal (staff; a family where shown, 1.226.12)
 	 *   'public'  => id => why       kept public (public_ids)
 	 *   'expose'  => id => why       kept public but now private: made public
 	 *   'skip'    => id => why       left: a message file, a missing file
@@ -1516,7 +1900,7 @@ class BFTD_Report_Images {
 				WP_CLI::log( sprintf( 'Would move #%d %s (student #%d; %s)', $id, $file( $id ), $student, $plan['how'][ $id ] ) );
 			}
 			foreach ( $plan['general'] as $id => $how ) {
-				WP_CLI::log( sprintf( 'Would move #%d %s (anybody signed in to the portal; %s)', $id, $file( $id ), $how ) );
+				WP_CLI::log( sprintf( 'Would move #%d %s (staff, and a family where it is shown to them; %s)', $id, $file( $id ), $how ) );
 			}
 			foreach ( $plan['expose'] as $id => $why ) {
 				WP_CLI::log( sprintf( 'Would make #%d %s public again: %s', $id, $file( $id ), $why ) );

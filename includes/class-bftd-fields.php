@@ -1709,9 +1709,9 @@ class BFTD_Fields {
 				<?php if ( 'gallery' === $kind ) : ?>
 					<?php self::render_gallery( $uid, $name, (array) $value ); ?>
 				<?php else : ?>
-					<?php // Pictures in it signed for the editor, as wp_editor's are (1.226.10). ?>
+					<?php // Pictures in it signed for the editor, as wp_editor's are (1.226.10); one this person may not open is left as it is, so saving loses nothing (1.226.12). ?>
 					<textarea id="<?php echo esc_attr( $uid ); ?>" class="bftd-rowpanel-a" rows="5"
-						name="<?php echo $name; ?>"><?php echo esc_textarea( class_exists( 'BFTD_Report_Images' ) ? BFTD_Report_Images::sign_html( (string) $value ) : (string) $value ); ?></textarea>
+						name="<?php echo $name; ?>"><?php echo esc_textarea( class_exists( 'BFTD_Report_Images' ) ? BFTD_Report_Images::sign_for_editor( (string) $value ) : (string) $value ); ?></textarea>
 				<?php endif; ?>
 			</div>
 		</div>
@@ -1916,9 +1916,9 @@ class BFTD_Fields {
 				// A picture of the child's work comes back from the editor as a
 				// signed link made for whoever is editing, which expires; it is
 				// stored as the file's own address and signed again for each
-				// reader as it is drawn (1.226.10, BFTD_Report_Images).
-				$clean = wp_kses_post( $raw );
-				return class_exists( 'BFTD_Report_Images' ) ? BFTD_Report_Images::unsign_html( $clean ) : $clean;
+				// reader as it is drawn (1.226.10, BFTD_Report_Images). One the
+				// person saving may not open is kept as it came (1.226.12).
+				return class_exists( 'BFTD_Report_Images' ) ? BFTD_Report_Images::kses_for_save( $raw ) : wp_kses_post( $raw );
 			case 'textarea':
 				return sanitize_textarea_field( $raw );
 			case 'statements':

@@ -37,6 +37,12 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  * marks it PRIVATE_KEY, and the link here serves it to anybody signed in with
  * a portal role. A PDF or a picture opens in the browser; any other kind is
  * downloaded, so nothing uploaded is ever run as a page of this site.
+ *
+ * (1.226.12) Not to anybody with a portal role any more: staff, whoever
+ * uploaded it, and a family only where the file is shown in something they
+ * can see (BFTD_Report_Images::can_view). The link itself is only made for
+ * somebody who may open it, so the caps, the REST item, the attachment page
+ * and the serving here all answer the same way.
  */
 class BFTD_Attachments {
 
@@ -366,7 +372,8 @@ class BFTD_Attachments {
 	 *
 	 * A message file needs access to its conversation; a report image
 	 * (BFTD_Report_Images) needs the viewer to be allowed to see its student;
-	 * any other private file (1.226.11) needs a portal role. Anything else, a
+	 * any other private file (1.226.11) needs a portal role, and (1.226.12)
+	 * to be staff, its uploader, or a family it is shown to. Anything else, a
 	 * public file among them, is refused, as before.
 	 *
 	 * @param array $q bftd_file, size, u, e, sig
@@ -421,8 +428,11 @@ class BFTD_Attachments {
 	 * page is drawn as the client but the browser fetching the pictures is
 	 * the manager's, so a link made out to the client was refused as issued
 	 * to someone else.
+	 *
+	 * Public since 1.226.12: BFTD_Report_Images asks whether this person may
+	 * open a file before it makes them a link.
 	 */
-	private static function link_user() {
+	public static function link_user() {
 		if ( class_exists( 'BFTD_View_As' ) && BFTD_View_As::active() && BFTD_View_As::viewer_id() ) return (int) BFTD_View_As::viewer_id();
 		return get_current_user_id();
 	}
