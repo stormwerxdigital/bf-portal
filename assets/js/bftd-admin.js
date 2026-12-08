@@ -2681,7 +2681,8 @@ function bftdThumb( id, thumb, full ) {
 	 * the ninth was simply unreachable from the search.
 	 * ---------------------------------------------------------------- */
 
-	function esc( t ) { return $( '<div>' ).text( t ).html(); }
+	// Escapes quotes too: the result also goes inside attribute values (1.226.3).
+	function esc( t ) { return String( t == null ? '' : t ).replace( /[&<>"']/g, function ( c ) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ c ]; } ); }
 
 	function suggest( $wrap ) {
 		var $q    = $wrap.find( '.bftd-actpick-q' );
@@ -3482,7 +3483,8 @@ function bftdThumb( id, thumb, full ) {
 ( function ( $ ) {
 	'use strict';
 
-	function esc( t ) { return $( '<div>' ).text( null == t ? '' : String( t ) ).html(); }
+	// Escapes quotes too: the result also goes inside attribute values (1.226.3).
+	function esc( t ) { return String( t == null ? '' : t ).replace( /[&<>"']/g, function ( c ) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ c ]; } ); }
 
 	$( function () {
 		var rows = window.BFTD_LIBRARY;
@@ -3853,7 +3855,8 @@ function bftdThumb( id, thumb, full ) {
 	var $pick = $in.siblings( 'input[name="bftd_school_pick"]' ), $list = $( '#bftd-school-list' ), $said = $in.closest( '.bftd-school' ).find( '.bftd-school-said' );
 	var timer = 0, asked = 0, items = [], at = -1;
 
-	function esc( t ) { return $( '<span>' ).text( t == null ? '' : String( t ) ).html(); }
+	// Escapes quotes too: the result also goes inside attribute values (1.226.3).
+	function esc( t ) { return String( t == null ? '' : t ).replace( /[&<>"']/g, function ( c ) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ c ]; } ); }
 	function close() { $list.prop( 'hidden', true ).empty(); $in.attr( 'aria-expanded', 'false' ).removeAttr( 'aria-activedescendant' ); items = []; at = -1; }
 	function choose( it ) {
 		$in.val( it.name );

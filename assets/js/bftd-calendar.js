@@ -77,7 +77,8 @@
 		return h12 + ( mm ? ':' + ( mm < 10 ? '0' : '' ) + mm : '' ) + ' ' + ap;
 	}
 	function dayName( s ) { var x = d( s ); return DAYS[ x.getUTCDay() ] + ' ' + x.getUTCDate() + ' ' + MONTHS[ x.getUTCMonth() ].slice( 0, 3 ); }
-	function esc( t ) { var e = document.createElement( 'span' ); e.textContent = t == null ? '' : String( t ); return e.innerHTML; }
+	// Escapes quotes too: the result also goes inside attribute values (1.226.3).
+	function esc( t ) { return String( t == null ? '' : t ).replace( /[&<>"']/g, function ( c ) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ c ]; } ); }
 
 	function range() {
 		if ( 'day' === state.view ) return [ state.date, state.date ];

@@ -399,11 +399,8 @@
 	var seq   = 0;
 	var index = -1;
 
-	function esc( s ) {
-		var d = document.createElement( 'div' );
-		d.textContent = s == null ? '' : String( s );
-		return d.innerHTML;
-	}
+	// Escapes quotes too: the result also goes inside attribute values (1.226.3).
+	function esc( t ) { return String( t == null ? '' : t ).replace( /[&<>"']/g, function ( c ) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ c ]; } ); }
 
 	function render( results ) {
 		list.innerHTML = '';
