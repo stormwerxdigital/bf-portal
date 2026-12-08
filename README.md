@@ -3,7 +3,7 @@
 The parent portal and the tutor back end for bftutoring.com. Built on the
 Stormwerx Client Dashboard architecture, adapted to a tutoring practice.
 
-Version 1.226.2 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
+Version 1.226.4 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
 
 Source of truth: <https://github.com/stormwerxdigital/bf-portal>, branch `main`.
 The plugin header carries `GitHub Plugin URI` and `Primary Branch`, so Git
@@ -713,10 +713,40 @@ every section of every student, filtered to what is waiting on a reply.
 Replying there posts back into the section it came from, so the family reads
 the answer where they asked the question.
 
-Attachments (up to five per message, pasted, dragged or picked) are stored
-with their comment and served through a signed, short-lived URL that re-checks
-access at download time. These are children's work samples; they are not
-sitting on a guessable uploads path.
+Attachments (up to five per message, up to 15 MB each, pasted, dragged or
+picked) are stored with their comment and served through a signed, short-lived
+URL that re-checks access at download time. These are children's work samples;
+they are not sitting on a guessable uploads path.
+
+Since 1.226.4 they are stored in `wp-content/uploads/bftd-private/YYYY/MM/`
+under a random name (the name they came with is kept for display and the
+download). They are left out of the Media Library, the media window and the
+REST media list for everyone but administrators, and opening one as a post
+needs access to its conversation.
+
+**The web server has to refuse that folder.** The plugin writes an Apache
+`.htaccess` there, but nginx ignores it, so on GridPane add this, for example
+as `/var/www/<site>/nginx/bftd-private-main-context.conf`, then
+`nginx -t` and reload:
+
+```nginx
+location ^~ /wp-content/uploads/bftd-private/ {
+    deny all;
+}
+```
+
+`^~` matters: without it the image and static-file rules (regex locations)
+win, and the files are served anyway. A request for one of them should answer
+403.
+
+Files uploaded before 1.226.4 are still under `uploads/YYYY/MM/`. Move them in
+with WP-CLI (only message files, the ones with `_bftd_comment_id`; safe to run
+again; without `--move` it only counts):
+
+```
+wp bftd private-attachments
+wp bftd private-attachments --move
+```
 
 ## Extending
 

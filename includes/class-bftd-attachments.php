@@ -10,12 +10,38 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  * comment, and the front end links to a short-lived signed URL that checks
  * the viewer's access before streaming the file. A family cannot reach another
  * family's file by editing a URL, and a stale link stops working.
+ *
+ * (1.226.4) The signed link was the only way the portal handed a file out,
+ * but the file itself sat in uploads/YYYY/MM under the name it was uploaded
+ * with, so anyone with the plain address could fetch it, and every tutor
+ * could browse every family's files in the Media Library. Now:
+ *
+ *   - new files go to uploads/bftd-private/YYYY/MM under a random name (the
+ *     name they came with is kept in meta, for display and the download);
+ *     that folder carries an Apache deny file, and nginx needs the rule in
+ *     the README, because nginx ignores .htaccess;
+ *   - message files are left out of the media window, the Media Library list
+ *     and the REST media list for everybody but administrators, and opening
+ *     one as a post needs access to its conversation;
+ *   - files already uploaded stay where they are until somebody runs
+ *     `wp bftd private-attachments --move`, which moves them in.
  */
 class BFTD_Attachments {
 
 	const MAX_FILES = 5;
 	const META_KEY  = 'bftd_attachments';
 	const TTL       = 900; // signed links live 15 minutes
+
+	/** The folder under uploads that is never served directly (1.226.4). */
+	const DIR       = 'bftd-private';
+	/** The name a file came with, since the stored one is random (1.226.4). */
+	const NAME_KEY  = '_bftd_original_name';
+	const LINK_KEY  = '_bftd_comment_id';
+	/** One file's ceiling (1.226.4). A phone photo or a scanned report fits easily. */
+	const MAX_BYTES = 15728640; // 15 MB
+
+	/** What moves the upload into place. A property so the tests can sideload. */
+	private static $handler = 'wp_handle_upload';
 
 	public static function allowed_types() {
 		return array(
@@ -31,8 +57,22 @@ class BFTD_Attachments {
 		);
 	}
 
+	public static function max_bytes() {
+		return (int) apply_filters( 'bftd_attachment_max_bytes', self::MAX_BYTES );
+	}
+
 	public static function init() {
 		add_action( 'init', array( __CLASS__, 'maybe_serve' ) );
+
+		// Out of every media list but an administrator's (1.226.4).
+		add_filter( 'ajax_query_attachments_args', array( __CLASS__, 'hide_from_library' ) );
+		add_filter( 'rest_attachment_query', array( __CLASS__, 'hide_from_library' ) );
+		add_action( 'pre_get_posts', array( __CLASS__, 'hide_from_list' ) );
+		add_filter( 'map_meta_cap', array( __CLASS__, 'restrict_caps' ), 10, 4 );
+
+		if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
+			WP_CLI::add_command( 'bftd private-attachments', array( __CLASS__, 'cli_migrate' ) );
+		}
 	}
 
 	/**
@@ -47,25 +87,45 @@ class BFTD_Attachments {
 		$comment = get_comment( $comment_id );
 		if ( ! $comment ) return array();
 
+		// No folder that can be locked, no upload: a file must never fall back
+		// to the public uploads path (1.226.4).
+		if ( ! self::protect_dir() ) return array();
+
 		$ids   = array();
 		$count = 0;
+		$max   = self::max_bytes();
 
 		foreach ( (array) $files as $file ) {
 			if ( $count >= self::MAX_FILES ) break;
 			if ( empty( $file['name'] ) || ! empty( $file['error'] ) ) continue;
 
+			// Too big to keep (1.226.4). The size PHP reports and the file on disk.
+			if ( (int) ( $file['size'] ?? 0 ) > $max ) continue;
+			if ( ! empty( $file['tmp_name'] ) && is_file( $file['tmp_name'] ) && filesize( $file['tmp_name'] ) > $max ) continue;
+
 			$check = wp_check_filetype_and_ext( $file['tmp_name'], $file['name'], self::allowed_types() );
 			if ( empty( $check['ext'] ) || empty( $check['type'] ) ) continue;
 
-			$moved = wp_handle_upload( $file, array(
-				'test_form' => false,
-				'mimes'     => self::allowed_types(),
-			) );
+			// Stored under a random name, so the address says nothing and cannot
+			// be guessed; the name it came with is kept for display (1.226.4).
+			$original     = sanitize_file_name( wp_basename( $file['name'] ) );
+			$file['name'] = self::random_name() . '.' . strtolower( $check['ext'] );
+
+			$handler = self::$handler;   // called by name: it takes $file by reference
+			add_filter( 'upload_dir', array( __CLASS__, 'private_dir' ) );
+			try {
+				$moved = $handler( $file, array(
+					'test_form' => false,
+					'mimes'     => self::allowed_types(),
+				) );
+			} finally {
+				remove_filter( 'upload_dir', array( __CLASS__, 'private_dir' ) );
+			}
 			if ( ! empty( $moved['error'] ) || empty( $moved['file'] ) ) continue;
 
 			$attach_id = wp_insert_attachment( array(
 				'post_mime_type' => $moved['type'],
-				'post_title'     => sanitize_file_name( pathinfo( $moved['file'], PATHINFO_FILENAME ) ),
+				'post_title'     => sanitize_file_name( pathinfo( $original, PATHINFO_FILENAME ) ),
 				'post_content'   => '',
 				'post_status'    => 'inherit',
 				'post_parent'    => (int) $comment->comment_post_ID,
@@ -74,7 +134,8 @@ class BFTD_Attachments {
 			if ( ! $attach_id ) continue;
 
 			wp_update_attachment_metadata( $attach_id, wp_generate_attachment_metadata( $attach_id, $moved['file'] ) );
-			update_post_meta( $attach_id, '_bftd_comment_id', (int) $comment_id );
+			update_post_meta( $attach_id, self::LINK_KEY, (int) $comment_id );
+			update_post_meta( $attach_id, self::NAME_KEY, $original );
 
 			$ids[] = (int) $attach_id;
 			$count++;
@@ -82,6 +143,53 @@ class BFTD_Attachments {
 
 		if ( $ids ) update_comment_meta( $comment_id, self::META_KEY, $ids );
 		return $ids;
+	}
+
+	private static function random_name() {
+		return bin2hex( random_bytes( 16 ) );
+	}
+
+	/**
+	 * upload_dir, only while a message file is being stored: the same YYYY/MM
+	 * layout, under the private folder (1.226.4).
+	 */
+	public static function private_dir( $dirs ) {
+		$sub            = '/' . self::DIR . $dirs['subdir'];
+		$dirs['subdir'] = $sub;
+		$dirs['path']   = $dirs['basedir'] . $sub;
+		$dirs['url']    = $dirs['baseurl'] . $sub;
+		return $dirs;
+	}
+
+	/**
+	 * The private folder, with Apache's deny file and an empty index in it.
+	 * Checked on each upload rather than once, so a folder somebody emptied
+	 * by hand is locked again before the next file lands in it (1.226.4).
+	 */
+	public static function protect_dir() {
+		$up = wp_get_upload_dir();
+		if ( ! empty( $up['error'] ) ) return false;
+		$dir = $up['basedir'] . '/' . self::DIR;
+		if ( ! wp_mkdir_p( $dir ) ) return false;
+
+		if ( ! file_exists( $dir . '/.htaccess' ) ) {
+			$deny = "# Brilliant Futures: message files are only served through the portal's signed links.\n"
+				. "<IfModule mod_authz_core.c>\n\tRequire all denied\n</IfModule>\n"
+				. "<IfModule !mod_authz_core.c>\n\tOrder allow,deny\n\tDeny from all\n</IfModule>\n";
+			if ( false === file_put_contents( $dir . '/.htaccess', $deny ) ) return false;
+		}
+		if ( ! file_exists( $dir . '/index.php' ) ) {
+			file_put_contents( $dir . '/index.php', "<?php\n// Silence is golden.\n" );
+		}
+		return true;
+	}
+
+	/** The name to show for an attachment: the one it came with, where known. */
+	public static function display_name( $attach_id, $path = '' ) {
+		$name = (string) get_post_meta( $attach_id, self::NAME_KEY, true );
+		if ( '' !== $name ) return $name;
+		$path = $path ? $path : (string) get_attached_file( $attach_id );
+		return wp_basename( $path );
 	}
 
 	public static function for_comment( $comment_id ) {
@@ -94,7 +202,7 @@ class BFTD_Attachments {
 			if ( ! $file || ! file_exists( $file ) ) continue;
 			$out[] = array(
 				'id'    => $id,
-				'name'  => basename( $file ),
+				'name'  => self::display_name( $id, $file ),
 				'size'  => size_format( filesize( $file ), 0 ),
 				'mime'  => get_post_mime_type( $id ),
 				'image' => (bool) wp_attachment_is_image( $id ),
@@ -140,7 +248,7 @@ class BFTD_Attachments {
 		if ( $expires < time() ) wp_die( 'That link has expired. Open it again from the portal.', 403 );
 		if ( get_current_user_id() !== $user ) wp_die( 'That link was issued to someone else.', 403 );
 
-		$comment_id = (int) get_post_meta( $id, '_bftd_comment_id', true );
+		$comment_id = (int) get_post_meta( $id, self::LINK_KEY, true );
 		$comment    = $comment_id ? get_comment( $comment_id ) : null;
 		if ( ! $comment || ! BFTD_Threads::can_access( $comment->comment_post_ID, $user ) ) {
 			wp_die( 'You do not have access to that file.', 403 );
@@ -150,17 +258,195 @@ class BFTD_Attachments {
 		if ( 'thumbnail' === $size ) {
 			$meta = wp_get_attachment_metadata( $id );
 			if ( ! empty( $meta['sizes']['thumbnail']['file'] ) ) {
-				$path = dirname( $path ) . '/' . $meta['sizes']['thumbnail']['file'];
+				$path = dirname( $path ) . '/' . wp_basename( $meta['sizes']['thumbnail']['file'] );
 			}
 		}
 		if ( ! $path || ! file_exists( $path ) ) wp_die( 'That file is no longer here.', 404 );
 
+		// The name it came with, not the random one on disk (1.226.4). Quotes and
+		// control characters out of the plain form; the full name in RFC 5987.
+		$name  = self::display_name( $id, $path );
+		$plain = preg_replace( '/[^\x20-\x7e]|["\\\\]/', '_', $name );
+
 		header( 'Content-Type: ' . get_post_mime_type( $id ) );
 		header( 'Content-Length: ' . filesize( $path ) );
-		header( 'Content-Disposition: inline; filename="' . basename( $path ) . '"' );
+		header( 'Content-Disposition: inline; filename="' . $plain . '"; filename*=UTF-8\'\'' . rawurlencode( $name ) );
 		header( 'X-Content-Type-Options: nosniff' );
 		header( 'Cache-Control: private, max-age=600' );
 		readfile( $path );
 		exit;
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Out of the media library (1.226.4)                                  */
+	/* ------------------------------------------------------------------ */
+
+	/** Administrators see everything, as they always have. */
+	private static function sees_all( $user_id = 0 ) {
+		$user_id = $user_id ? (int) $user_id : get_current_user_id();
+		return $user_id && user_can( $user_id, 'manage_options' );
+	}
+
+	/** The rule every media list gets: nothing that belongs to a message. */
+	private static function exclude( $meta_query ) {
+		$ours = array( 'key' => self::LINK_KEY, 'compare' => 'NOT EXISTS' );
+		if ( empty( $meta_query ) || ! is_array( $meta_query ) ) return array( $ours );
+		return array( 'relation' => 'AND', $meta_query, $ours );
+	}
+
+	/**
+	 * The media window (ajax_query_attachments_args) and the REST media list
+	 * (rest_attachment_query): both hand over WP_Query args.
+	 */
+	public static function hide_from_library( $args ) {
+		if ( self::sees_all() ) return $args;
+		$args['meta_query'] = self::exclude( $args['meta_query'] ?? array() );
+		return $args;
+	}
+
+	/** Media Library in list view, which is a plain main query on upload.php. */
+	public static function hide_from_list( $q ) {
+		global $pagenow;
+		if ( ! is_admin() || 'upload.php' !== $pagenow || ! $q->is_main_query() ) return;
+		if ( self::sees_all() ) return;
+		$q->set( 'meta_query', self::exclude( $q->get( 'meta_query' ) ) );
+	}
+
+	/**
+	 * Opening, editing or deleting a message file as a post needs access to
+	 * the conversation it was posted in, whoever uploaded it. Watching only
+	 * core's three post caps, and only attachments, keeps this off the path of
+	 * every other capability check.
+	 */
+	public static function restrict_caps( $caps, $cap, $user_id, $args ) {
+		if ( 'read_post' !== $cap && 'edit_post' !== $cap && 'delete_post' !== $cap ) return $caps;
+		if ( empty( $args[0] ) ) return $caps;
+		$id = $args[0] instanceof WP_Post ? (int) $args[0]->ID : (int) $args[0];
+		if ( 'attachment' !== get_post_type( $id ) ) return $caps;
+
+		$comment_id = (int) get_post_meta( $id, self::LINK_KEY, true );
+		if ( ! $comment_id ) return $caps;
+		if ( self::sees_all( $user_id ) ) return $caps;
+
+		$comment = get_comment( $comment_id );
+		if ( ! $comment || ! BFTD_Threads::can_access( $comment->comment_post_ID, $user_id ) ) $caps[] = 'do_not_allow';
+		return $caps;
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Moving files uploaded before 1.226.4                                */
+	/* ------------------------------------------------------------------ */
+
+	/**
+	 * Move every message file still in the public uploads folders into the
+	 * private one, under a random name. Nothing runs this by itself: it is
+	 * `wp bftd private-attachments --move`. Safe to run again: a file already
+	 * moved is left alone.
+	 *
+	 * @param bool  $apply false only counts what would move
+	 * @param array $ids   limit to these attachments (the tests use this)
+	 * @return array counts: moved, would, already, missing, failed
+	 */
+	public static function migrate( $apply = false, $ids = null ) {
+		$out = array( 'moved' => 0, 'would' => 0, 'already' => 0, 'missing' => 0, 'failed' => 0 );
+		if ( $apply && ! self::protect_dir() ) {
+			$out['failed'] = -1;
+			return $out;
+		}
+		if ( null === $ids ) {
+			$ids = get_posts( array(
+				'post_type'      => 'attachment',
+				'post_status'    => 'any',
+				'posts_per_page' => -1,
+				'fields'         => 'ids',
+				'meta_key'       => self::LINK_KEY,
+			) );
+		}
+		foreach ( (array) $ids as $id ) {
+			$out[ self::migrate_one( (int) $id, $apply ) ]++;
+		}
+		return $out;
+	}
+
+	/** One attachment: its file, every size, and the original of a scaled image. */
+	public static function migrate_one( $id, $apply = false ) {
+		if ( ! (int) get_post_meta( $id, self::LINK_KEY, true ) ) return 'missing';
+		$rel = (string) get_post_meta( $id, '_wp_attached_file', true );
+		if ( '' === $rel ) return 'missing';
+		if ( 0 === strpos( $rel, self::DIR . '/' ) ) return 'already';
+
+		$base = wp_get_upload_dir()['basedir'];
+		$old  = $base . '/' . $rel;
+		if ( ! file_exists( $old ) ) return 'missing';
+		if ( ! $apply ) return 'would';
+
+		$sub     = preg_match( '#^(\d{4}/\d{2})/#', $rel, $m ) ? $m[1] : gmdate( 'Y/m' );
+		$new_rel = self::DIR . '/' . $sub;
+		$new_dir = $base . '/' . $new_rel;
+		if ( ! wp_mkdir_p( $new_dir ) ) return 'failed';
+
+		$stem    = self::random_name();
+		$old_dir = dirname( $old );
+		$main    = $new_dir . '/' . $stem . '.' . strtolower( pathinfo( $old, PATHINFO_EXTENSION ) );
+		$moves   = array( $old => $main );
+		$meta    = wp_get_attachment_metadata( $id );
+		// A big photo is kept as name-scaled.jpg; the name it came with is the original's.
+		$display = is_array( $meta ) && ! empty( $meta['original_image'] ) ? wp_basename( $meta['original_image'] ) : wp_basename( $old );
+
+		if ( is_array( $meta ) ) {
+			$extra = array();
+			foreach ( (array) ( $meta['sizes'] ?? array() ) as $k => $s ) {
+				if ( empty( $s['file'] ) ) continue;
+				$extra[ 'sizes|' . $k ] = $s['file'];
+			}
+			if ( ! empty( $meta['original_image'] ) ) $extra['original_image'] = $meta['original_image'];
+
+			foreach ( $extra as $slot => $file ) {
+				$from = $old_dir . '/' . wp_basename( $file );
+				if ( isset( $moves[ $from ] ) ) {
+					$to_name = wp_basename( $moves[ $from ] );   // two sizes sharing one file
+				} else {
+					$to_name = $stem . '-' . sanitize_key( str_replace( 'sizes|', '', $slot ) ) . '.' . strtolower( pathinfo( $file, PATHINFO_EXTENSION ) );
+					if ( file_exists( $from ) ) $moves[ $from ] = $new_dir . '/' . $to_name;
+				}
+				if ( 'original_image' === $slot ) $meta['original_image'] = $to_name;
+				else $meta['sizes'][ substr( $slot, 6 ) ]['file'] = $to_name;
+			}
+			$meta['file'] = $new_rel . '/' . wp_basename( $main );
+		}
+
+		// All or nothing: a file half moved would leave a thumbnail pointing nowhere.
+		$done = array();
+		foreach ( $moves as $from => $to ) {
+			if ( @rename( $from, $to ) ) { $done[ $from ] = $to; continue; }
+			foreach ( $done as $f => $t ) @rename( $t, $f );
+			return 'failed';
+		}
+
+		if ( '' === (string) get_post_meta( $id, self::NAME_KEY, true ) ) {
+			update_post_meta( $id, self::NAME_KEY, sanitize_file_name( $display ) );
+		}
+		update_attached_file( $id, $main );
+		if ( is_array( $meta ) ) wp_update_attachment_metadata( $id, $meta );
+		return 'moved';
+	}
+
+	/**
+	 * Move message files uploaded before 1.226.4 into the private folder.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--move]
+	 * : Move them. Without it, only counts what would move.
+	 */
+	public static function cli_migrate( $args, $assoc ) {
+		$apply = ! empty( $assoc['move'] );
+		$r     = self::migrate( $apply );
+		if ( -1 === $r['failed'] ) WP_CLI::error( 'The private folder could not be made or locked.' );
+		WP_CLI::log( sprintf( '%s %d, already private %d, file missing %d, failed %d.',
+			$apply ? 'Moved' : 'Would move', $apply ? $r['moved'] : $r['would'], $r['already'], $r['missing'], $r['failed'] ) );
+		if ( ! $apply && $r['would'] ) WP_CLI::log( 'Run again with --move to move them.' );
+		if ( $r['failed'] ) WP_CLI::warning( 'Some files could not be moved; they are where they were and still work.' );
+		else WP_CLI::success( 'Done.' );
 	}
 }

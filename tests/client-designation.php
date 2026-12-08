@@ -20,7 +20,12 @@ $GLOBALS['AUDIT'] = array();
 $GLOBALS['WELCOMED'] = array();
 
 function get_the_title($id) { return 'Kaine M'; }
-function get_userdata($id) { return (object) array('ID' => $id, 'display_name' => 'User ' . $id); }
+// 5 and 6 are tutors, 1 an administrator; everybody else here is a client account.
+function get_userdata($id) {
+  if (999 === (int) $id) return false;
+  $role = in_array((int) $id, array(5, 6), true) ? 'bftd_tutor' : (1 === (int) $id ? 'administrator' : 'bftd_client');
+  return (object) array('ID' => $id, 'display_name' => 'User ' . $id, 'roles' => array($role));
+}
 function get_post_meta($id, $k, $single = false) {
   $v = $GLOBALS['META'][$id][$k] ?? null;
   if (null === $v) return $single ? '' : array();
@@ -41,15 +46,22 @@ class BFTD_CPT {
   const STAFF_KEY   = '_bftd_assigned_staff';
   public static function primary_client_id($id) { return (int) get_post_meta($id, self::PRIMARY_KEY, true); }
 }
-class BFTD_Roles { public static function can_manage($u = null) { return true; } }
+class BFTD_Roles {
+  public static function can_manage($u = null) { return true; }
+  public static function is_client($u) { return in_array('bftd_client', (array) $u->roles, true); }
+}
 class BFTD_Audit { public static function log($e, $a) { $GLOBALS['AUDIT'][] = $e . ': ' . $a['summary']; } }
 
 $src = file_get_contents(dirname(__DIR__) . '/includes/class-bftd-metaboxes.php');
 $a = strpos($src, "\tprivate static function save_relationships(");
 $b = strpos($src, "\n\t/**", $a);
 if (false === $a || false === $b) { echo "FAIL: save_relationships() is not in the file\n"; exit(1); }
+$c = strpos($src, "\tpublic static function is_client_id(");
+$e = strpos($src, "\n\t}\n", $c);
+if (false === $c || false === $e) { echo "FAIL: is_client_id() is not in the file\n"; exit(1); }
 eval('class SR { public static function welcome($u, $p, $e) { $GLOBALS["WELCOMED"][] = $u; } '
   . ' public static function carried($f) { return isset($_POST[$f]) || isset($_POST[$f . "_present"]); } '
+  . substr($src, $c, $e + 4 - $c)
   . str_replace('private static function save_relationships', 'public static function save_relationships', substr($src, $a, $b - $a))
   . ' }');
 
@@ -126,6 +138,15 @@ SR::save_relationships($S);
 check(array() === get_post_meta($S, BFTD_CPT::STAFF_KEY), 'removing every tutor on screen removes them');
 check(0 === BFTD_CPT::primary_client_id($S) && array() === get_post_meta($S, BFTD_CPT::CLIENT_KEY),
   'and removing the client and every caregiver does too');
+
+/* Only client accounts are caregivers (1.226.4). A tutor typing a staff
+   member's or an administrator's id would otherwise have put that account's
+   login and email into the family search. */
+$_POST = array('bftd_client_primary' => array(5), 'bftd_clients' => array(30, 1, 6, 999));
+SR::save_relationships($S);
+check(0 === BFTD_CPT::primary_client_id($S), 'a tutor cannot be named the client');
+check(array(30) === array_map('intval', get_post_meta($S, BFTD_CPT::CLIENT_KEY)),
+  'and only the client account is kept as a caregiver, not an administrator, a tutor or nobody, got ' . json_encode(get_post_meta($S, BFTD_CPT::CLIENT_KEY)));
 
 echo $fail ? "\nFAIL\n" : "\nPASS\n";
 exit($fail ? 1 : 0);

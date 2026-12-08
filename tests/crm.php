@@ -170,5 +170,37 @@ $sp = BFTD_CRM::split_span('2022-Apr');
 check($sp['from'] === '2022-04-01' && $sp['to'] === '', 'a student still with us has no end');
 check(BFTD_CRM::split_span('') === array('from'=>'','to'=>''), 'and nothing parses to nothing');
 
+/* --- the key (1.226.4) --- */
+if (!function_exists('delete_option')) { function delete_option($k) { unset($GLOBALS['OPT'][$k]); return true; } }
+class Req {
+  public $h; public $p; public $j;
+  function __construct($h = array(), $p = array(), $j = null) { $this->h = $h; $this->p = $p; $this->j = $j; }
+  function get_header($k) { return $this->h[$k] ?? null; }
+  function get_param($k) { return $this->p[$k] ?? null; }
+  function get_json_params() { return $this->j; }
+}
+$ok = function ($r) { return true === $r; };
+$GLOBALS['OPT'] = array();
+check(is_wp_error(BFTD_CRM::authorised(new Req(array('x-bftd-key' => 'anything')))), 'with no key set up, everything is refused');
+
+// A site from before 1.226.4 has the key itself in the database.
+$GLOBALS['OPT']['bftd_crm_key'] = 'OldPlainKey0123456789abcdefghijklmnopqrs';
+check($ok(BFTD_CRM::authorised(new Req(array('x-bftd-key' => 'OldPlainKey0123456789abcdefghijklmnopqrs')))), 'the key the CRM already has goes on working');
+check(!isset($GLOBALS['OPT']['bftd_crm_key']) && 64 === strlen($GLOBALS['OPT']['bftd_crm_key_hash'] ?? ''), 'and once used, only its hash is kept, got ' . json_encode(array_keys($GLOBALS['OPT'])));
+check('pqrs' === BFTD_CRM::key_hint() && BFTD_CRM::has_key(), 'with its last four, to tell which key it is');
+check(false === strpos(serialize($GLOBALS['OPT']), 'OldPlainKey'), 'the key itself is nowhere in the options');
+check($ok(BFTD_CRM::authorised(new Req(array('x-bftd-key' => 'OldPlainKey0123456789abcdefghijklmnopqrs')))), 'and it still works from the hash');
+check(is_wp_error(BFTD_CRM::authorised(new Req(array('x-bftd-key' => 'OldPlainKey0123456789abcdefghijklmnopqrX')))), 'a wrong key is refused');
+check(is_wp_error(BFTD_CRM::authorised(new Req(array(), array('key' => 'OldPlainKey0123456789abcdefghijklmnopqrs')))), 'the right key in the address (?key=) is refused: it would be in every access log');
+check($ok(BFTD_CRM::authorised(new Req(array(), array(), array('key' => 'OldPlainKey0123456789abcdefghijklmnopqrs')))), 'the JSON body is accepted');
+check(is_wp_error(BFTD_CRM::authorised(new Req(array(), array(), array('key' => array('x'))))), 'a key that is not a string is refused');
+check(is_wp_error(BFTD_CRM::authorised(new Req(array('x-bftd-key' => '')))), 'nor is an empty one');
+
+$new = BFTD_CRM::new_key();
+check(BFTD_CRM::$fresh === $new && !isset($GLOBALS['OPT']['bftd_crm_key']) && false === strpos(serialize($GLOBALS['OPT']), $new), 'a new key is shown once, on that page, and never stored');
+check($ok(BFTD_CRM::authorised(new Req(array('x-bftd-key' => $new)))) && is_wp_error(BFTD_CRM::authorised(new Req(array('x-bftd-key' => 'OldPlainKey0123456789abcdefghijklmnopqrs')))), 'it works, and the old one stops');
+$set = file_get_contents(BFTD_PATH . 'includes/class-bftd-settings.php');
+check(false === strpos($set, 'BFTD_CRM::key()') && false !== strpos($set, 'BFTD_CRM::key_hint()'), 'the settings tab shows the last four, not the key');
+
 echo $fail ? "\nFAIL\n" : "\nPASS\n";
 exit($fail ? 1 : 0);

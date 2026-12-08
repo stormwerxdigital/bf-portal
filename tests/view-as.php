@@ -28,6 +28,12 @@ class BFTD_Roles {
   public static function is_client($u) { return in_array('bftd_client', (array) $u->roles, true); }
 }
 class BFTD_Dashboard { public static function page_id() { return 99; } public static function url() { return 'https://example.test/portal/'; } }
+// Viewing is logged once per staff member per client per day (1.226.4).
+$GLOBALS['TRANS'] = array(); $GLOBALS['AUDIT'] = array();
+function get_transient($k) { return $GLOBALS['TRANS'][$k] ?? false; }
+function set_transient($k, $v, $t = 0) { $GLOBALS['TRANS'][$k] = $v; return true; }
+class BFTD_Audit { public static function log($e, $a = array()) { $GLOBALS['AUDIT'][] = array($e, $a['actor_id'] ?? null, $a['summary'] ?? '', get_current_user_id()); } }
+class BFTD_CPT { public static function students_for_client($id) { return 5 === (int) $id ? array(40) : array(); } }
 require BFTD_PATH . 'includes/class-bftd-view-as.php';
 
 $fail = 0;
@@ -67,6 +73,20 @@ $reset(); $GLOBALS['CUR'] = 1; $_GET = array('bftd_view_as' => 5, 'bftd_view_as_
 BFTD_View_As::maybe_switch();
 check(!isset($GLOBALS['SWITCHED']), 'nor one made by another staff member');
 $GLOBALS['QOBJ'] = 7; check(0 === $open(1, 5), 'and it only works on the portal page'); $GLOBALS['QOBJ'] = 99;
+
+/* ---- recorded (1.226.4) ---- */
+$GLOBALS['TRANS'] = array(); $GLOBALS['AUDIT'] = array();
+$open(1, 5);
+check(1 === count($GLOBALS['AUDIT']) && 'portal_viewed' === $GLOBALS['AUDIT'][0][0] && 1 === $GLOBALS['AUDIT'][0][1]
+  && false !== strpos($GLOBALS['AUDIT'][0][2], 'User 1 viewed the portal as User 5'),
+  'viewing as a client is in the activity log, as the staff member who did it: ' . json_encode($GLOBALS['AUDIT']));
+check(isset($GLOBALS['AUDIT'][0][3]) && 1 === $GLOBALS['AUDIT'][0][3], 'written before the switch, while they are still the current user');
+$open(1, 5); $open(1, 5);
+check(1 === count($GLOBALS['AUDIT']), 'once a day, not on every page of the view');
+$open(2, 5);
+check(2 === count($GLOBALS['AUDIT']), 'each staff member separately');
+$open(4, 5);
+check(2 === count($GLOBALS['AUDIT']), 'and a refused view writes nothing');
 
 /* ---- read only ---- */
 $src = file_get_contents(BFTD_PATH . 'includes/class-bftd-view-as.php');

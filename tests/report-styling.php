@@ -29,6 +29,8 @@ define('BFTD_VERSION', 'test');
 require BFTD_PATH . 'includes/class-bftd-schema.php';
 require BFTD_PATH . 'includes/class-bftd-report-view.php';
 require BFTD_PATH . 'includes/class-bftd-dashboard.php';
+// The portal tells its script the file size limit (1.226.4).
+class BFTD_Attachments { public static function max_bytes() { return 15728640; } }
 
 $fail = 0;
 function check($ok,$msg){ global $fail; if($ok) echo "  ok  $msg\n"; else { echo "FAIL  $msg\n"; $fail++; } }

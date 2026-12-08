@@ -1029,7 +1029,8 @@ class BFTD_MetaBoxes {
 		check_ajax_referer( 'bftd_nonce', 'nonce' );
 
 		$student_id = isset( $_POST['student_id'] ) ? (int) $_POST['student_id'] : 0;
-		if ( ! $student_id || ! BFTD_Access::can_staff_view( $student_id ) ) {
+		// A student, not any post a tutor can open (1.226.4).
+		if ( ! $student_id || BFTD_CPT::STUDENT !== get_post_type( $student_id ) || ! BFTD_Access::can_staff_view( $student_id ) ) {
 			wp_send_json_error( array( 'message' => 'Not your student.' ), 403 );
 		}
 
@@ -1971,7 +1972,8 @@ class BFTD_MetaBoxes {
 	private static function save_parent( $post_id ) {
 		if ( ! isset( $_POST['bftd_student'] ) ) return;
 		$student_id = (int) $_POST['bftd_student'];
-		if ( $student_id && ! BFTD_Access::can_staff_view( $student_id ) ) return;
+		// A record hangs off a student, never off another report or a page (1.226.4).
+		if ( $student_id && ( BFTD_CPT::STUDENT !== get_post_type( $student_id ) || ! BFTD_Access::can_staff_view( $student_id ) ) ) return;
 		update_post_meta( $post_id, BFTD_CPT::STUDENT_KEY, $student_id );
 	}
 
@@ -2202,6 +2204,12 @@ class BFTD_MetaBoxes {
 		return isset( $_POST[ $field ] ) || isset( $_POST[ $field . '_present' ] );
 	}
 
+	/** A user that exists and is a client account (1.226.4). */
+	public static function is_client_id( $user_id ) {
+		$u = $user_id ? get_userdata( (int) $user_id ) : false;
+		return $u && BFTD_Roles::is_client( $u );
+	}
+
 	private static function save_relationships( $post_id ) {
 		$maps = array(
 			array( 'bftd_clients', BFTD_CPT::CLIENT_KEY, 'client_linked', 'client_unlinked', 'Caregiver' ),
@@ -2217,7 +2225,7 @@ class BFTD_MetaBoxes {
 		$primary = 0;
 		if ( self::carried( 'bftd_client_primary' ) ) {
 			$posted  = array_values( array_filter( array_map( 'absint', (array) wp_unslash( $_POST['bftd_client_primary'] ?? array() ) ) ) );
-			$primary = $posted ? (int) $posted[0] : 0;
+			$primary = $posted && self::is_client_id( $posted[0] ) ? (int) $posted[0] : 0;
 		} else {
 			$primary = BFTD_CPT::primary_client_id( $post_id );
 		}
@@ -2252,6 +2260,14 @@ class BFTD_MetaBoxes {
 			$before = array_map( 'absint', (array) get_post_meta( $post_id, $meta_key ) );
 			$after  = isset( $_POST[ $field ] ) ? array_map( 'absint', (array) wp_unslash( $_POST[ $field ] ) ) : array();
 			$after  = array_values( array_unique( array_filter( $after ) ) );
+
+			// Only client accounts are caregivers (1.226.4). Linking a staff
+			// member or an administrator by id would put their login and email
+			// into the family search (BFTD_Ajax::find_family) for every tutor
+			// on the student.
+			if ( BFTD_CPT::CLIENT_KEY === $meta_key ) {
+				$after = array_values( array_filter( $after, array( __CLASS__, 'is_client_id' ) ) );
+			}
 
 			// The client sees the portal whether or not anybody remembered to
 			// tick them below.

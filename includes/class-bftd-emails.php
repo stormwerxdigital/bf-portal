@@ -414,9 +414,9 @@ class BFTD_Emails {
 
 		$subject = self::apply_tags( $tpl['subject'], $tags );
 		$preview = self::apply_tags( $tpl['preview'], $tags );
-		$message = self::apply_tags( $tpl['message'], $tags );
+		list( $message, $plain ) = self::shield_tags( $tpl['message'], $tags );
 
-		$sent = self::deliver( $to_email, $subject, self::wrap_html( $preview, $message ) );
+		$sent = self::deliver( $to_email, $subject, self::wrap_html( $preview, $message, $plain ) );
 
 		BFTD_Audit::log( $sent ? 'email_sent' : 'email_failed', array(
 			'post_id'    => isset( $context['post_id'] ) ? $context['post_id'] : 0,
@@ -477,6 +477,36 @@ class BFTD_Emails {
 		return $sent;
 	}
 
+	/**
+	 * Fill a template's tags for the HTML body, keeping what people wrote out
+	 * of the button pass (1.226.4).
+	 *
+	 * The body is turned into buttons after the tags are filled in, so a link
+	 * typed into a message (the excerpt, a name, a lesson summary) came out as
+	 * a branded "Open the portal" button, and a typed %%BFTD_BTN:..%% became a
+	 * button with any label and any address. Only tags that are addresses by
+	 * name (*_url: dashboard_url, set_password_url, join_url) go in before the
+	 * pass. Every other value goes in as a placeholder, put back as plain text
+	 * once the buttons are made.
+	 *
+	 * @return array( message with placeholders, placeholder => value )
+	 */
+	public static function shield_tags( $text, $tags ) {
+		$urls  = array();
+		$plain = array();
+		$run   = bin2hex( random_bytes( 6 ) );
+		foreach ( $tags as $k => $v ) {
+			if ( '_url' === substr( (string) $k, -4 ) ) {
+				$urls[ $k ] = $v;
+				continue;
+			}
+			$token           = '%%BFTD_TAG_' . $run . '_' . count( $plain ) . '%%';
+			$plain[ $token ] = (string) $v;
+			$urls[ $k ]      = $token;
+		}
+		return array( self::apply_tags( $text, $urls ), $plain );
+	}
+
 	public static function button_token( $url, $label ) {
 		return '%%BFTD_BTN:' . base64_encode( $label ) . ':' . base64_encode( $url ) . '%%';
 	}
@@ -492,20 +522,27 @@ class BFTD_Emails {
 	 * Custom-labelled buttons are base64 encoded so an already percent-encoded
 	 * reset link cannot break the pattern or get double-encoded.
 	 */
-	private static function linkify( $message ) {
+	private static function linkify( $message, $plain = array() ) {
 		$links = array();
+		// A placeholder nobody can type, so text put back below can never be
+		// mistaken for a button on the way out (1.226.4).
+		$run   = bin2hex( random_bytes( 6 ) );
 
-		$message = preg_replace_callback( '#%%BFTD_BTN:([A-Za-z0-9+/=]+):([A-Za-z0-9+/=]+)%%#', function ( $m ) use ( &$links ) {
-			$token = '%%BFTD_TOKEN_' . count( $links ) . '%%';
+		$message = preg_replace_callback( '#%%BFTD_BTN:([A-Za-z0-9+/=]+):([A-Za-z0-9+/=]+)%%#', function ( $m ) use ( &$links, $run ) {
+			$token = '%%BFTD_TOKEN_' . $run . '_' . count( $links ) . '%%';
 			$links[ $token ] = self::button_markup( base64_decode( $m[2] ), base64_decode( $m[1] ) );
 			return $token;
 		}, $message );
 
-		$message = preg_replace_callback( '#https?://[^\s<>"]+#i', function ( $m ) use ( &$links ) {
-			$token = '%%BFTD_TOKEN_' . count( $links ) . '%%';
+		$message = preg_replace_callback( '#https?://[^\s<>"]+#i', function ( $m ) use ( &$links, $run ) {
+			$token = '%%BFTD_TOKEN_' . $run . '_' . count( $links ) . '%%';
 			$links[ $token ] = self::button_markup( $m[0], 'Open the portal' );
 			return $token;
 		}, $message );
+
+		// What people wrote goes back in after the buttons are made, as text:
+		// still through wpautop and kses with the rest (1.226.4).
+		if ( $plain ) $message = strtr( $message, $plain );
 
 		$html = wp_kses_post( wpautop( $message ) );
 		foreach ( $links as $token => $markup ) {
@@ -514,8 +551,8 @@ class BFTD_Emails {
 		return $html;
 	}
 
-	public static function wrap_html( $preview, $message ) {
-		$body    = self::linkify( $message );
+	public static function wrap_html( $preview, $message, $plain = array() ) {
+		$body    = self::linkify( $message, $plain );
 		$pre     = esc_html( $preview );
 		$footer  = wp_kses_post( self::settings()['footer'] );
 		return <<<HTML
@@ -610,7 +647,9 @@ HTML;
 	public static function handle_post() {
 		if ( empty( $_POST['bftd_emails_nonce'] ) ) return;
 		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['bftd_emails_nonce'] ) ), 'bftd_save_emails' ) ) return;
-		if ( ! BFTD_Roles::can_manage() ) return;
+		// The same people the Emails screen is for (1.226.4); a manager below
+		// that could post here without ever being shown the screen.
+		if ( ! BFTD_Roles::can_administer() ) return;
 
 		$known = self::templates();
 

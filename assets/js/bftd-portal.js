@@ -81,11 +81,19 @@
 	function addFiles( rt, files ) {
 		if ( ! rt || ! files ) return;
 		var current = list( rt );
+		// The server keeps nothing over this (1.226.4), so say so here.
+		var maxBytes = ( window.BFTD && parseInt( BFTD.max_file_bytes, 10 ) ) || 0;
+		var tooBig   = [];
 		Array.prototype.slice.call( files ).forEach( function ( f ) {
 			if ( current.length >= MAX_FILES ) return;
+			if ( maxBytes && f.size > maxBytes ) { tooBig.push( f.name || 'That file' ); return; }
 			current.push( f );
 		} );
 		drawTray( rt );
+		var hint = $( '.bf-rt-hint', rt );
+		if ( hint && tooBig.length ) {
+			hint.textContent = tooBig.join( ', ' ) + ( tooBig.length > 1 ? ' are' : ' is' ) + ' over the ' + fmtSize( maxBytes ) + ' limit for one file, so ' + ( tooBig.length > 1 ? 'they were' : 'it was' ) + ' not added.';
+		}
 	}
 
 	document.addEventListener( 'click', function ( e ) {

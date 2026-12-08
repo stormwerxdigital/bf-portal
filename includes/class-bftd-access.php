@@ -35,6 +35,11 @@ class BFTD_Access {
 		return array( BFTD_CPT::ASSESSMENT, BFTD_CPT::PROGRESS, BFTD_CPT::SESSION );
 	}
 
+	/** The shared library: the practice's own material, on no student (1.226.4). */
+	public static function library_types() {
+		return array( BFTD_CPT::RESOURCE, 'bftd_skill', 'bftd_activity' );
+	}
+
 	public static function can_staff_view( $post_id, $user_id = 0 ) {
 		$user_id = $user_id ? (int) $user_id : get_current_user_id();
 		// Managers and administrators see everything, always.
@@ -51,8 +56,12 @@ class BFTD_Access {
 			return $student && self::tutor_on_student( $student, $user_id );
 		}
 
+		// The shared library belongs to everyone. Only the library: anything
+		// else with no student on it (a stray id, a user's id passed as a
+		// student's, a page) is not a tutor's to open (1.226.4). This used to
+		// answer yes for any post at all without a student.
 		$student_id = BFTD_CPT::student_id( $post_id );
-		if ( ! $student_id ) return true; // the shared library belongs to everyone
+		if ( ! $student_id ) return in_array( $type, self::library_types(), true );
 
 		return self::tutor_on_student( $student_id, $user_id );
 	}

@@ -14,7 +14,14 @@ function set_transient($k, $v, $t = 0) { $GLOBALS['TRANS'][$k] = $v; return true
 function get_post_meta($id, $k = '', $s = false) { return $GLOBALS['META'][$id][$k] ?? ''; }
 function get_the_title($id) { return array(40 => 'Ana Lee', 41 => 'Ben Ray')[$id] ?? ''; }
 class BFTD_Audit { public static function log($e, $a = array()) { $GLOBALS['AUDIT'][] = $e . ': ' . ($a['summary'] ?? ''); } }
-class BFTD_Roles { public static function is_staff($u = null) { return true; } }
+class BFTD_Roles {
+  public static function is_staff($u = null) { return true; }
+  public static function can_manage($u = null) { return in_array((int) ($u ?: get_current_user_id()), $GLOBALS['MANAGERS'] ?? array(), true); }
+}
+// Who is asking (1.226.4): 0 is nobody in particular, as on a save with no user.
+function get_current_user_id() { return $GLOBALS['CUR'] ?? 0; }
+class BFTD_Access { public static function can_staff_view($sid, $u = 0) { return in_array((int) $sid, $GLOBALS['SEES'][(int) $u] ?? array(), true); } }
+class BFTD_CPT { const STUDENT = 'bftd_student'; }
 class BFTD_Calendars {
   const CHECKED = 'bftd_tz_check';
   public static function offset() { return -420; }
@@ -114,6 +121,50 @@ $GLOBALS['CLASH'][$d(1)] = array('time' => '16:00', 'student' => 41);
 check(0 === strpos($A::guard(5, 40, $b, true), 'Not booked: '), 'but never over another of the portal\'s own sessions');
 $GLOBALS['CLASH'] = array();
 check('' === $A::guard(5, 40, array('date' => $d(4), 'time' => '16:00', 'minutes' => 50, 'repeat' => 'once'), false), 'a free time books with nothing said');
+
+echo "\nAsked by a tutor about somebody else's time (1.226.4):\n";
+$GLOBALS['MANAGERS'] = array(9); $GLOBALS['SEES'] = array(7 => array(40), 5 => array(40, 41));
+$GLOBALS['TRANS'] = array();
+$GLOBALS['CLASH'][$d(1)] = array('time' => '16:00', 'student' => 41);
+$r = $A::check(5, 40, $b, 7);
+$labels = implode(' | ', array_column($r['conflicts'], 3));
+check(false !== strpos($labels, 'Busy: already teaching at 16:00') && false === strpos($labels, 'Ben Ray'), 'a session with a student they cannot open is busy, not named: ' . $labels);
+check(false === strpos($labels, 'Dentist'), 'and what another tutor\'s GoHighLevel entry is called is not shown either');
+$GLOBALS['TRANS'] = array();
+$GLOBALS['CLASH'] = array(); $GLOBALS['CLASH'][$d(1)] = array('time' => '16:00', 'student' => 41);
+$r = $A::check(5, 40, $b, 5);
+$labels = implode(' | ', array_column($r['conflicts'], 3));
+check(false !== strpos($labels, 'with Ben Ray') && false !== strpos($labels, 'Blocked off: Dentist'), 'their own diary is named in full: ' . $labels);
+$r = $A::check(5, 40, $b, 9);
+check(false !== strpos(implode(' | ', array_column($r['conflicts'], 3)), 'with Ben Ray'), 'and a manager sees everything');
+$GLOBALS['SEES'][7][] = 41;
+$r = $A::check(5, 40, $b, 7);
+check(false !== strpos(implode(' | ', array_column($r['conflicts'], 3)), 'with Ben Ray'), 'a student the asker can open is named');
+$GLOBALS['CLASH'] = array(); $GLOBALS['SEES'][7] = array(40);
+
+class BFTD_Json extends Exception { public $data; public $ok; }
+function check_ajax_referer($a, $f) { return true; }
+if (!function_exists("wp_unslash")) { function wp_unslash($v) { return $v; } }
+function wp_send_json_error($d = null, $c = 0) { $e = new BFTD_Json('error'); $e->ok = false; $e->data = $c; throw $e; }
+function wp_send_json_success($d = null) { $e = new BFTD_Json('ok'); $e->ok = true; $e->data = $d; throw $e; }
+function current_user_can($cap, $id = 0) { return 'edit_post' === $cap && BFTD_Access::can_staff_view($id, get_current_user_id()); }
+function get_post_type($id) { return in_array((int) $id, array(40, 41), true) ? 'bftd_student' : 'bftd_progress'; }
+$ask = function ($who, $post) use ($A) {
+  $GLOBALS['CUR'] = $who; $GLOBALS['TRANS'] = array(); $_POST = $post;
+  try { $A::ajax_check(); } catch (BFTD_Json $e) { return $e; }
+  return null;
+};
+$e = $ask(7, array('student_id' => 41, 'date' => $d(1), 'time' => '16:00'));
+check($e && !$e->ok && 403 === $e->data, 'a tutor cannot ask about a student who is not theirs');
+$e = $ask(7, array('student_id' => 99, 'date' => $d(1), 'time' => '16:00'));
+check($e && !$e->ok && 403 === $e->data, 'nor about a post that is not a student');
+$e = $ask(7, array('tutor' => 5, 'date' => $d(1), 'time' => '16:00'));
+check($e && $e->ok && false !== strpos((string) $e->data['note'], 'no GoHighLevel calendar linked'), 'with no student, the tutor asked about is themselves, whoever was named');
+$e = $ask(7, array('student_id' => 40, 'tutor' => 5, 'date' => $d(1), 'time' => '16:00'));
+check($e && $e->ok && $e->data['conflicts'] && false === strpos(implode(' ', array_column($e->data['conflicts'], 'label')), 'Dentist'), 'booking their own student with another tutor checks that tutor, without the names on their entries');
+$e = $ask(9, array('tutor' => 5, 'date' => $d(1), 'time' => '16:00'));
+check($e && $e->ok && false !== strpos(implode(' ', array_column($e->data['conflicts'], 'label')), 'Dentist'), 'a manager may ask about anyone, in full');
+$GLOBALS['CUR'] = 0; $_POST = array();
 
 echo "\nWhen it cannot check:\n";
 $GLOBALS['TRANS'] = array(); $GLOBALS['FREE_FAILS'] = true;

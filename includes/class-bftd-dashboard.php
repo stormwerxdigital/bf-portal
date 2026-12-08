@@ -123,6 +123,9 @@ class BFTD_Dashboard {
 		wp_localize_script( 'bftd-portal', 'BFTD', array(
 			'ajax_url' => admin_url( 'admin-ajax.php' ),
 			'nonce'    => wp_create_nonce( 'bftd_nonce' ),
+			// So a file over the limit is refused when it is picked, not
+			// dropped silently by the server (1.226.4).
+			'max_file_bytes' => BFTD_Attachments::max_bytes(),
 		) );
 	}
 

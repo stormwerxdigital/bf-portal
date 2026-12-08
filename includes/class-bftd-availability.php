@@ -169,10 +169,17 @@ class BFTD_Availability {
 	 * @param int    $tutor_id   the portal tutor
 	 * @param int    $student_id the student being booked (their own sessions and blocks are theirs)
 	 * @param array  $b          date, time, minutes, repeat (once|weekly), until, ignore_key (a session being moved)
+	 * @param int    $viewer     who is asking: the labels name only what they may see (1.226.4); 0 for nobody in particular
 	 * @return array( conflicts => list of [date, time, kind, label, hard], checked => bool, note => string )
 	 */
-	public static function check( $tutor_id, $student_id, $b ) {
+	public static function check( $tutor_id, $student_id, $b, $viewer = 0 ) {
 		$tutor_id = (int) $tutor_id;
+		// A tutor asking about someone else's time sees that it is taken, not
+		// who it is taken by: another tutor's student, or what a GoHighLevel
+		// entry is called (1.226.4). Managers see everything, as before.
+		$viewer   = (int) $viewer;
+		$redact   = $viewer && ! BFTD_Roles::can_manage( $viewer );
+		$theirs   = $redact && $tutor_id !== $viewer;
 		$time     = (string) ( $b['time'] ?? '' );
 		$mins     = max( 15, (int) ( $b['minutes'] ?? 50 ) );
 		$dates    = self::dates( (string) ( $b['date'] ?? '' ), (string) ( $b['repeat'] ?? 'once' ), (string) ( $b['until'] ?? '' ) );
@@ -184,6 +191,10 @@ class BFTD_Availability {
 			$c = BFTD_Schedule::clash_at( $tutor_id, $d, $time, $mins, (int) $student_id );
 			if ( $c ) {
 				$with = ! empty( $c['student'] ) ? (string) get_the_title( (int) $c['student'] ) : '';
+				if ( '' !== $with && $redact && ! BFTD_Access::can_staff_view( (int) $c['student'], $viewer ) ) {
+					$out['conflicts'][] = array( $d, $time, 'session', 'Busy: already teaching at ' . BFTD_Schedule::pretty_time( $c['time'] ), true );
+					continue;
+				}
 				$out['conflicts'][] = array( $d, $time, 'session', 'Already teaching a session' . ( '' !== $with ? ' with ' . $with : '' ) . ' at ' . BFTD_Schedule::pretty_time( $c['time'] ), true );
 			}
 		}
@@ -214,7 +225,7 @@ class BFTD_Availability {
 				if ( $bl[0] < $e && $s < $bl[1] ) {
 					// The student's own placeholder is replaced, not a conflict (1.225.4).
 					if ( '' !== $student && $bl[0] === $s && BFTD_Bookings::names_student( $bl[2], $student ) ) continue;
-					$out['conflicts'][] = array( $d, $time, 'blocked', 'Blocked off' . ( '' !== $bl[2] ? ': ' . $bl[2] : '' ), false );
+					$out['conflicts'][] = array( $d, $time, 'blocked', 'Blocked off' . ( '' !== $bl[2] && ! $theirs ? ': ' . $bl[2] : '' ), false );
 					$hit = 'blocked'; break;
 				}
 			}
@@ -222,7 +233,7 @@ class BFTD_Availability {
 			foreach ( $cal_data['booked'] as $ap ) {
 				if ( isset( $ours[ $ap[3] ] ) ) continue;   // the portal's own: checked above
 				if ( $ap[0] < $e && $s < $ap[1] ) {
-					$out['conflicts'][] = array( $d, $time, 'booked', 'Already booked in GoHighLevel: ' . $ap[2], false );
+					$out['conflicts'][] = array( $d, $time, 'booked', $theirs ? 'Busy: already booked in GoHighLevel' : 'Already booked in GoHighLevel: ' . $ap[2], false );
 					$hit = 'booked'; break;
 				}
 			}
@@ -270,7 +281,7 @@ class BFTD_Availability {
 	 * conflicts go ahead; one the portal's own rule refuses never does.
 	 */
 	public static function guard( $tutor_id, $student_id, $b, $override = false ) {
-		$r = self::check( $tutor_id, $student_id, $b );
+		$r = self::check( $tutor_id, $student_id, $b, get_current_user_id() );
 		if ( ! $r['conflicts'] ) return '';
 		if ( self::hard( $r ) ) {
 			$hard = array( 'conflicts' => array_values( array_filter( $r['conflicts'], function ( $c ) { return ! empty( $c[4] ); } ) ) );
@@ -290,8 +301,19 @@ class BFTD_Availability {
 	public static function ajax_check() {
 		check_ajax_referer( 'bftd_nonce', 'nonce' );
 		if ( ! BFTD_Roles::is_staff() ) wp_send_json_error( null, 403 );
+		$me    = get_current_user_id();
 		$sid   = absint( $_POST['student_id'] ?? 0 );
 		$tutor = absint( $_POST['tutor'] ?? 0 );
+		// A tutor asks about a student they can book, and about another
+		// tutor's time only while booking one of those students; otherwise it
+		// is their own diary (1.226.4). Before, any tutor could read any
+		// tutor's week, with student names and GoHighLevel titles.
+		if ( ! BFTD_Roles::can_manage( $me ) ) {
+			if ( $sid && ( BFTD_CPT::STUDENT !== get_post_type( $sid ) || ! current_user_can( 'edit_post', $sid ) ) ) {
+				wp_send_json_error( null, 403 );
+			}
+			if ( ! $sid ) $tutor = $me;
+		}
 		if ( ! $tutor && $sid ) $tutor = BFTD_Schedule::effective_tutor( $sid, 0 );
 		$r = self::check( $tutor, $sid, array(
 			'date'    => sanitize_text_field( wp_unslash( $_POST['date'] ?? '' ) ),
@@ -299,7 +321,7 @@ class BFTD_Availability {
 			'minutes' => absint( $_POST['minutes'] ?? 50 ),
 			'repeat'  => 'weekly' === ( $_POST['repeat'] ?? '' ) ? 'weekly' : 'once',
 			'until'   => sanitize_text_field( wp_unslash( $_POST['until'] ?? '' ) ),
-		) );
+		), $me );
 		$rows = array();
 		foreach ( $r['conflicts'] as $c ) {
 			$rows[] = array( 'when' => BFTD_Time::day( $c[0], 'D j M' ) . ', ' . BFTD_Schedule::pretty_time( $c[1] ), 'kind' => $c[2], 'label' => $c[3], 'hard' => (bool) $c[4] );

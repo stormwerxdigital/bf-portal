@@ -34,6 +34,15 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 class BFTD_CRM {
 
 	const KEY_OPTION = 'bftd_crm_key';
+	/**
+	 * What is kept of the key since 1.226.4: a hash, and the last four
+	 * characters so the settings screen can say which key it is.
+	 */
+	const HASH_OPTION  = 'bftd_crm_key_hash';
+	const HINT_OPTION  = 'bftd_crm_key_hint';
+
+	/** A key made on this request, shown once and then never again. */
+	public static $fresh = '';
 
 	public static function init() {
 		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
@@ -60,17 +69,23 @@ class BFTD_CRM {
 	}
 
 	public static function authorised( $request ) {
-		$key = self::key();
-		if ( '' === $key ) {
+		$hash = self::stored_hash();
+		if ( '' === $hash ) {
 			return new WP_Error( 'bftd_crm_off', 'The CRM connection has not been set up yet.', array( 'status' => 503 ) );
 		}
 
+		// The header only (1.226.4). A ?key= in the address is written to every
+		// access log and proxy on the way; a key in the JSON body is not, so
+		// that is the one fallback.
 		$sent = (string) $request->get_header( 'x-bftd-key' );
-		if ( '' === $sent ) $sent = (string) $request->get_param( 'key' );
+		if ( '' === $sent ) {
+			$body = $request->get_json_params();
+			$sent = is_array( $body ) && isset( $body['key'] ) && is_string( $body['key'] ) ? $body['key'] : '';
+		}
 
 		// Constant time, so the key cannot be guessed a character at a time
 		// by measuring how long the answer takes to come back.
-		if ( ! hash_equals( $key, $sent ) ) {
+		if ( '' === $sent || ! hash_equals( $hash, self::hash_key( $sent ) ) ) {
 			return new WP_Error( 'bftd_crm_denied', 'That key is not right.', array( 'status' => 401 ) );
 		}
 		return true;
@@ -79,6 +94,7 @@ class BFTD_CRM {
 	public static function handle( $request ) {
 		$body = $request->get_json_params();
 		if ( ! is_array( $body ) || ! $body ) $body = $request->get_params();
+		unset( $body['key'] );   // the key, if it came in the body, is not a student field
 
 		$result = self::upsert( $body );
 		if ( is_wp_error( $result ) ) {
@@ -103,13 +119,53 @@ class BFTD_CRM {
 		return rest_url( 'bftd/v1/student' );
 	}
 
-	public static function key() {
-		return (string) get_option( self::KEY_OPTION, '' );
+	/**
+	 * The key is no longer kept, only its hash (1.226.4), so a database dump
+	 * or a backup does not hand over the right to create students.
+	 *
+	 * Plain SHA-256 under a fixed label rather than one keyed on wp_salt():
+	 * the key is 40 random characters, so a salt adds nothing against a
+	 * guess, and a salt change (security plugins rotate them) would silently
+	 * cut the CRM off.
+	 */
+	public static function hash_key( $key ) {
+		return hash_hmac( 'sha256', (string) $key, 'bftd_crm_key' );
+	}
+
+	/**
+	 * The stored hash. A site from before 1.226.4 still has the key itself:
+	 * it is hashed on first use and the plain copy deleted, and the CRM goes
+	 * on sending the same key, which still works.
+	 */
+	public static function stored_hash() {
+		$hash = (string) get_option( self::HASH_OPTION, '' );
+		if ( '' !== $hash ) return $hash;
+		$plain = (string) get_option( self::KEY_OPTION, '' );
+		if ( '' === $plain ) return '';
+		$hash = self::hash_key( $plain );
+		update_option( self::HASH_OPTION, $hash, false );
+		update_option( self::HINT_OPTION, substr( $plain, -4 ), false );
+		delete_option( self::KEY_OPTION );
+		return $hash;
+	}
+
+	/** Is there a key at all? */
+	public static function has_key() {
+		return '' !== self::stored_hash();
+	}
+
+	/** The last four characters, to tell one key from another. */
+	public static function key_hint() {
+		self::stored_hash();
+		return (string) get_option( self::HINT_OPTION, '' );
 	}
 
 	public static function new_key() {
 		$key = wp_generate_password( 40, false, false );
-		update_option( self::KEY_OPTION, $key, false );
+		update_option( self::HASH_OPTION, self::hash_key( $key ), false );
+		update_option( self::HINT_OPTION, substr( $key, -4 ), false );
+		delete_option( self::KEY_OPTION );
+		self::$fresh = $key;
 		BFTD_Audit::log( 'crm_key_changed', array( 'summary' => 'The CRM connection key was replaced.' ) );
 		return $key;
 	}

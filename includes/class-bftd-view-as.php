@@ -95,6 +95,7 @@ class BFTD_View_As {
 
 		self::$viewer     = $viewer;
 		self::$link_nonce = wp_create_nonce( self::ARG . '_' . $client );
+		self::log_view( $viewer, $user );
 		wp_set_current_user( $client );
 		self::$client = $client;
 
@@ -103,6 +104,29 @@ class BFTD_View_As {
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'read_only_script' ), 99 );
 		add_action( 'wp_body_open', array( __CLASS__, 'bar' ) );
 		add_action( 'wp_footer', array( __CLASS__, 'bar_fallback' ), 1 );
+	}
+
+	/**
+	 * Seeing a family's portal as them is recorded, like the staff family view
+	 * (BFTD_Dashboard::log_view): once per staff member per client per day,
+	 * so moving about the view does not fill the log (1.226.4). Written while
+	 * the staff member is still the current user, so they are the actor.
+	 */
+	private static function log_view( $viewer, $client ) {
+		if ( ! class_exists( 'BFTD_Audit' ) ) return;
+		$key = 'bftd_viewas_' . (int) $viewer . '_' . (int) $client->ID . '_' . BFTD_Time::format( 'Ymd' );
+		if ( get_transient( $key ) ) return;
+		set_transient( $key, 1, DAY_IN_SECONDS );
+
+		$who      = get_userdata( $viewer );
+		$students = class_exists( 'BFTD_CPT' ) ? BFTD_CPT::students_for_client( $client->ID ) : array();
+		BFTD_Audit::log( 'portal_viewed', array(
+			'student_id' => $students ? (int) $students[0] : 0,
+			'post_id'    => $students ? (int) $students[0] : 0,
+			'actor_id'   => (int) $viewer,
+			'summary'    => ( $who ? $who->display_name : 'A staff member' ) . ' viewed the portal as '
+				. $client->display_name . ' (View as client).',
+		) );
 	}
 
 	/**

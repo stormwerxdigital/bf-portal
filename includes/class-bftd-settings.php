@@ -214,7 +214,9 @@ class BFTD_Settings {
 	public static function handle_post() {
 		if ( empty( $_POST['bftd_settings_nonce'] ) ) return;
 		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['bftd_settings_nonce'] ) ), 'bftd_save_settings' ) ) return;
-		if ( ! BFTD_Roles::can_manage() ) return;
+		// The same people the Settings screen is for (1.226.4); a manager below
+		// that could post here without ever being shown the screen.
+		if ( ! BFTD_Roles::can_administer() ) return;
 
 		$tab = isset( $_POST['tab'] ) ? sanitize_key( wp_unslash( $_POST['tab'] ) ) : 'brand';
 
@@ -1129,7 +1131,8 @@ class BFTD_Settings {
 	 * the student record, and from then on the journey is managed here.
 	 */
 	private static function tab_crm() {
-		$key = BFTD_CRM::key();
+		$fresh = BFTD_CRM::$fresh;
+		$has   = BFTD_CRM::has_key();
 		?>
 		<table class="form-table" role="presentation">
 			<tr>
@@ -1147,10 +1150,21 @@ class BFTD_Settings {
 			<tr>
 				<th scope="row">Connection key</th>
 				<td>
-					<?php if ( $key ) : ?>
-						<input type="text" class="large-text code" readonly onfocus="this.select()" value="<?php echo esc_attr( $key ); ?>">
+					<?php // The key is shown once, when made; after that only its last four (1.226.4). ?>
+					<?php if ( '' !== $fresh ) : ?>
+						<input type="text" class="large-text code" readonly onfocus="this.select()" value="<?php echo esc_attr( $fresh ); ?>">
 						<p class="description">
+							<strong>Copy it now: this is the only time it is shown.</strong> Only a fingerprint
+							of it is kept here, so if it is lost, replace it.
 							Anyone holding this key can create students here, so treat it as a password.
+							Paste it into the CRM before the next sync runs: the old key has already stopped working.
+						</p>
+						<p><button class="button" name="bftd_crm_new_key" value="1">Replace this key</button></p>
+					<?php elseif ( $has ) : ?>
+						<p><code>&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;<?php echo esc_html( BFTD_CRM::key_hint() ); ?></code></p>
+						<p class="description">
+							The key ending in those four characters. A key is shown once, when it is made,
+							and only a fingerprint of it is kept. Anyone holding it can create students here.
 							Replacing it stops the old one working straight away, so paste the new one
 							into the CRM before the next sync runs.
 						</p>

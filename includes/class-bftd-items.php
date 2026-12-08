@@ -162,7 +162,9 @@ class BFTD_Items {
 
 		$checked = ! empty( $matched['checked'] );
 		$who     = $checked && $matched['checked_by'] ? get_userdata( $matched['checked_by'] ) : null;
-		$meta    = $who ? $cfg['verb'] . ' ' . $who->display_name . ' &middot; just now' : '';
+		// The script puts this in as HTML (for the &middot;), so the name is
+		// escaped: a display name is whatever its owner typed (1.226.4).
+		$meta    = $who ? esc_html( $cfg['verb'] ) . ' ' . esc_html( $who->display_name ) . ' &middot; just now' : '';
 
 		// Only a family checking their own item is "completed". A tutor
 		// ticking one on their behalf is a different act, and confirming is
