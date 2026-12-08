@@ -32,6 +32,17 @@ class BFTD_Threads {
 		add_filter( 'comments_clauses', array( __CLASS__, 'hide_from_public_queries' ), 10, 2 );
 		add_filter( 'the_comments', array( __CLASS__, 'strip_from_admin_list' ), 10, 2 );
 		add_filter( 'wp_count_comments', array( __CLASS__, 'fix_counts' ), 10, 2 );
+		// Comment feeds (/comments/feed/, ?feed=comments-rss2, per-post feeds) run their own SQL and ignore
+		// comments_clauses, so family and staff messages on published records were readable by anyone (1.226.8).
+		add_filter( 'comment_feed_where', array( __CLASS__, 'hide_from_feeds' ) );
+	}
+
+	/** Comment feeds never carry portal messages or comments on any of the portal's own record types. */
+	public static function hide_from_feeds( $where ) {
+		global $wpdb;
+		$where .= $wpdb->prepare( " AND {$wpdb->comments}.comment_type <> %s", self::TYPE );
+		$where .= $wpdb->prepare( " AND {$wpdb->comments}.comment_post_ID NOT IN ( SELECT ID FROM {$wpdb->posts} WHERE post_type LIKE %s )", $wpdb->esc_like( 'bftd_' ) . '%' );
+		return $where;
 	}
 
 	/* ------------------------------------------------------------------ */
