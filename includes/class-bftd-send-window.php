@@ -46,6 +46,7 @@ class BFTD_Send_Window {
 		add_action( self::EVENT, array( __CLASS__, 'run_queue' ) );
 		add_action( 'admin_post_bftd_send_changes', array( __CLASS__, 'confirm_request' ) );
 		add_action( 'wp_ajax_bftd_pending_banner', array( __CLASS__, 'ajax_banner' ) );
+		add_action( 'wp_ajax_bftd_tidy_ghl', array( __CLASS__, 'ajax_tidy' ) );
 		// The banner is drawn by the Calendar page only, in the page itself
 		// (1.202, Karl: only in calendars, and never over any controls).
 		add_action( 'admin_notices', array( __CLASS__, 'flash' ) );
@@ -249,7 +250,9 @@ class BFTD_Send_Window {
 	 * changed without anybody saying so is flagged, not sent.
 	 */
 	public static function hourly( $now = null ) {
-		if ( ! BFTD_GHL::configured() || ! self::in_hours( $now ) ) return;
+		if ( ! BFTD_GHL::configured() ) return;
+		// Out of hours only the tidy runs, which tells nobody (1.226.2).
+		if ( ! self::in_hours( $now ) ) { self::tidy_all(); return; }
 		self::run_queue( $now );
 		$pending = self::pending();
 		$ids = get_posts( array(
@@ -265,6 +268,41 @@ class BFTD_Send_Window {
 			if ( self::inputs( $sid ) !== (string) get_post_meta( $sid, self::SENT_KEY, true ) ) { self::note_change( $sid ); continue; }
 			BFTD_Bookings::sync_student( $sid );
 		}
+	}
+
+	/**
+	 * The tidy for every student already sent whose schedule has not changed
+	 * since: doubles and the tutors' blocks for their sessions removed, nothing
+	 * booked, nobody told (1.226.2). What it did, added up.
+	 */
+	public static function tidy_all() {
+		$pending = self::pending();
+		$sum = array( 'students' => 0, 'adopted' => 0, 'removed' => 0, 'unblocked' => 0 );
+		$ids = get_posts( array(
+			'post_type'      => BFTD_CPT::STUDENT,
+			'post_status'    => 'publish',
+			'posts_per_page' => -1,
+			'fields'         => 'ids',
+			'no_found_rows'  => true,
+			'meta_query'     => array( array( 'key' => BFTD_Bookings::MAP_KEY, 'compare' => 'EXISTS' ) ),
+		) );
+		foreach ( $ids as $sid ) {
+			if ( isset( $pending[ $sid ] ) ) continue;
+			if ( self::inputs( $sid ) !== (string) get_post_meta( $sid, self::SENT_KEY, true ) ) continue;
+			$r = BFTD_Bookings::tidy_student( $sid );
+			$sum['students']++;
+			foreach ( array( 'adopted', 'removed', 'unblocked' ) as $k ) $sum[ $k ] += (int) $r[ $k ];
+		}
+		return $sum;
+	}
+
+	/** Run the tidy now, for an administrator (1.226.2). */
+	public static function ajax_tidy() {
+		check_ajax_referer( 'bftd_nonce', 'nonce' );
+		if ( ! current_user_can( BFTD_Roles::ADMIN_CAP ) ) wp_send_json_error( 'Not allowed.', 403 );
+		if ( ! BFTD_GHL::configured() ) wp_send_json_error( 'GoHighLevel is not connected.' );
+		if ( get_transient( self::LOCK ) ) wp_send_json_error( 'A send is running; try again in a minute.' );
+		wp_send_json_success( self::tidy_all() );
 	}
 
 	/* ------------------------------------------------------------------ */

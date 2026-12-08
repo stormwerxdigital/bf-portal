@@ -290,6 +290,81 @@ class BFTD_Bookings {
 		return $gone;
 	}
 
+	/**
+	 * Put right what GoHighLevel holds for these sessions, without booking
+	 * anything: extra copies of the portal's own appointments removed, and a
+	 * tutor's block named for the student at a session's start removed
+	 * (1.225.3, 1.225.4). Nobody is told: a deleted copy or block sends
+	 * nothing to the family.
+	 */
+	private static function tidy_with( $sid, &$map, $wanted, &$state ) {
+		$state['adopted'] = 0;
+		$state['removed'] = 0;
+		$found = $wanted ? self::found( $wanted ) : array();
+		if ( $found ) {
+			$known = array();
+			foreach ( $map as $m ) if ( ! empty( $m['id'] ) ) $known[ (string) $m['id'] ] = true;
+			foreach ( $wanted as $key => $w ) {
+				$ids = $found[ self::sig( $w['calendar'], $w['start'], $w['title'], $w['contact'] ) ] ?? array();
+				if ( ! $ids ) continue;
+				$mine = (string) ( $map[ $key ]['id'] ?? '' );
+				if ( '' === $mine ) {
+					foreach ( $ids as $id ) if ( ! isset( $known[ $id ] ) ) { $mine = $id; break; }
+					if ( '' === $mine ) continue;
+					$map[ $key ]    = array_merge( $w, array( 'id' => $mine ) );
+					$known[ $mine ] = true;
+					$state['adopted']++;
+				}
+				foreach ( $ids as $id ) {
+					if ( $id === $mine || isset( $known[ $id ] ) ) continue;
+					list( $code, , $err ) = BFTD_GHL::request( 'DELETE', '/calendars/events/' . rawurlencode( $id ), array(), null, self::VERSION );
+					if ( '' === $err || 404 === (int) $code ) $state['removed']++;
+				}
+			}
+		}
+
+		// A tutor's own blocked slot holding one of these sessions, named for
+		// the student, is removed: the appointment holds the time now, and the
+		// block only doubled it on the calendar (Karl, 1.225.4).
+		$state['unblocked'] = $wanted ? self::clear_blocks( $wanted, (string) get_post_field( 'post_title', $sid ) ) : 0;
+	}
+
+	/**
+	 * The tidy on its own, for a student already sent (1.226.2). It runs at
+	 * any hour, since it tells nobody: until now it only ran inside a send,
+	 * in sending hours, so a fix that went live in the evening left the
+	 * doubles on the tutors' calendars until the next morning. A student with
+	 * changes nobody has confirmed is left for the send, as is one whose
+	 * caregiver has no GoHighLevel contact yet (no contact is made here).
+	 *
+	 * @return array adopted, removed, unblocked
+	 */
+	public static function tidy_student( $sid ) {
+		$sid   = (int) $sid;
+		$state = array( 'adopted' => 0, 'removed' => 0, 'unblocked' => 0 );
+		if ( ! BFTD_GHL::configured() || 'publish' !== get_post_status( $sid ) ) return $state;
+		$prefs = self::prefs( $sid );
+		if ( ! $prefs['notify'] ) return $state;
+		$contact = (string) get_user_meta( (int) $prefs['notify'], self::CONTACT_KEY, true );
+		if ( '' === $contact ) return $state;
+		$map = get_post_meta( $sid, self::MAP_KEY, true );
+		$map = is_array( $map ) ? $map : array();
+		if ( ! $map ) return $state;
+		$why    = array();
+		$wanted = self::wanted( $sid, $contact, $why );
+		if ( ! $wanted ) return $state;
+		self::tidy_with( $sid, $map, $wanted, $state );
+		if ( $state['adopted'] || $state['removed'] || $state['unblocked'] ) {
+			update_post_meta( $sid, self::MAP_KEY, $map );
+			$bits = array();
+			if ( $state['unblocked'] ) $bits[] = $state['unblocked'] . ' blocked slot' . ( 1 === $state['unblocked'] ? '' : 's' ) . ' for these sessions removed';
+			if ( $state['adopted'] ) $bits[] = $state['adopted'] . ' already there, kept';
+			if ( $state['removed'] ) $bits[] = $state['removed'] . ' duplicate' . ( 1 === $state['removed'] ? '' : 's' ) . ' removed';
+			BFTD_Audit::log( 'crm_booked', array( 'post_id' => $sid, 'student_id' => $sid, 'summary' => 'Sessions in GoHighLevel tidied: ' . implode( ', ', $bits ) . '. Nobody was told.' ) );
+		}
+		return $state;
+	}
+
 	/** GoHighLevel no longer has this appointment (1.225.2). */
 	public static function gone( $code, $err ) {
 		return 404 === (int) $code || (bool) preg_match( '/(event|appointment) id is invalid|not found|does not exist/i', (string) $err );
@@ -380,35 +455,7 @@ class BFTD_Bookings {
 		// is exactly one of ours (calendar, time, title, contact) is taken as
 		// that session's, rather than booked again; any further copy of it is
 		// removed. Nothing else on the calendar is touched.
-		$state['adopted'] = 0;
-		$state['removed'] = 0;
-		$found = $wanted ? self::found( $wanted ) : array();
-		if ( $found ) {
-			$known = array();
-			foreach ( $map as $m ) if ( ! empty( $m['id'] ) ) $known[ (string) $m['id'] ] = true;
-			foreach ( $wanted as $key => $w ) {
-				$ids = $found[ self::sig( $w['calendar'], $w['start'], $w['title'], $w['contact'] ) ] ?? array();
-				if ( ! $ids ) continue;
-				$mine = (string) ( $map[ $key ]['id'] ?? '' );
-				if ( '' === $mine ) {
-					foreach ( $ids as $id ) if ( ! isset( $known[ $id ] ) ) { $mine = $id; break; }
-					if ( '' === $mine ) continue;
-					$map[ $key ]    = array_merge( $w, array( 'id' => $mine ) );
-					$known[ $mine ] = true;
-					$state['adopted']++;
-				}
-				foreach ( $ids as $id ) {
-					if ( $id === $mine || isset( $known[ $id ] ) ) continue;
-					list( $code, , $err ) = BFTD_GHL::request( 'DELETE', '/calendars/events/' . rawurlencode( $id ), array(), null, self::VERSION );
-					if ( '' === $err || 404 === (int) $code ) $state['removed']++;
-				}
-			}
-		}
-
-		// A tutor's own blocked slot holding one of these sessions, named for
-		// the student, is removed: the appointment holds the time now, and the
-		// block only doubled it on the calendar (Karl, 1.225.4).
-		$state['unblocked'] = $wanted ? self::clear_blocks( $wanted, (string) get_post_field( 'post_title', $sid ) ) : 0;
+		self::tidy_with( $sid, $map, $wanted, $state );
 
 		$fail = array();
 		foreach ( $wanted as $key => $w ) {

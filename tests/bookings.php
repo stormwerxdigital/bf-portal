@@ -301,6 +301,24 @@ check(false !== strpos(implode(' ', $GLOBALS['AUDIT']), '2 blocked slots for the
 check(BFTD_Bookings::names_student(' KAINE ', 'Kaine Miller') && !BFTD_Bookings::names_student('Kai', 'Kaine Miller') && !BFTD_Bookings::names_student('', 'Kaine Miller'), 'a name has to match the student\'s, not just start like it');
 unset($GLOBALS['BLOCKS']);
 
+/* ---- the tidy on its own, at any hour (1.226.2) ---- */
+$GLOBALS['OCC'] = array(occ($D8, '16:00'), occ($D15, '16:00'));
+$GLOBALS['CALLS'] = array();
+$GLOBALS['HELD'] = array('X1' => $ev('X1', $D8), 'X2' => $ev('X2', $D8), 'X3' => $ev('X3', $D8));
+$GLOBALS['META'][40][BFTD_Bookings::MAP_KEY][$D8 . ' 16:00']['id'] = 'X1';
+$GLOBALS['BLOCKS'] = array('B1' => $blk('B1', $D15, '16:00', 'ana'), 'B4' => $blk('B4', $D8, '16:00', 'Dentist'));
+$t = BFTD_Bookings::tidy_student(40);
+check(2 === $t['removed'] && isset($GLOBALS['HELD']['X1']) && !isset($GLOBALS['HELD']['X2']) && !isset($GLOBALS['HELD']['X3']), 'the tidy alone removes the extra copies and keeps the one the portal holds');
+check(1 === $t['unblocked'] && !isset($GLOBALS['BLOCKS']['B1']) && isset($GLOBALS['BLOCKS']['B4']), 'and the tutor\'s block named for the student, not any other');
+check(array() === calls('POST') && array() === calls('PUT'), 'and books, moves and tells nothing');
+check(false !== strpos(end($GLOBALS['AUDIT']), 'tidied') && false !== strpos(end($GLOBALS['AUDIT']), 'Nobody was told'), 'and the history says so');
+$n = BFTD_Bookings::prefs(40)['notify']; $c = $GLOBALS['UMETA'][$n][BFTD_Bookings::CONTACT_KEY] ?? '';
+$GLOBALS['UMETA'][$n][BFTD_Bookings::CONTACT_KEY] = ''; $GLOBALS['CALLS'] = array();
+$t = BFTD_Bookings::tidy_student(40);
+check(0 === $t['removed'] + $t['unblocked'] && array() === $GLOBALS['CALLS'], 'with no GoHighLevel contact yet it does nothing, and makes no contact');
+$GLOBALS['UMETA'][$n][BFTD_Bookings::CONTACT_KEY] = $c;
+unset($GLOBALS['HELD'], $GLOBALS['BLOCKS']);
+
 /* ---- where it is wired ---- */
 $sc = file_get_contents(BFTD_PATH . 'includes/class-bftd-schedule.php');
 check(false !== strpos($sc, "do_action( 'bftd_schedule_changed', \$student_id );") && false !== strpos($sc, 'BFTD_Bookings::occ_mark( $student_id, $o )'), 'cancelling or moving a session sends it on, and the list shows it');

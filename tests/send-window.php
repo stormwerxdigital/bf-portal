@@ -51,6 +51,7 @@ class BFTD_Bookings {
   public static function offset_on($d) { return -420; }
   public static function prefs($s) { return array('notify' => $GLOBALS['INPLAY'][$s] ? 7 : 0); }
   public static function sync_student($s) { $GLOBALS['SYNCED'][] = (int) $s; return array('error' => $GLOBALS['SYNC_ERR'][$s] ?? ''); }
+  public static function tidy_student($s) { $GLOBALS['TIDIED'][] = (int) $s; return array('adopted' => 0, 'removed' => 1, 'unblocked' => 2); }
 }
 class BFTD_GHL { const CRON = 'bftd_ghl_hourly'; public static function configured() { return true; } }
 require BFTD_PATH . 'includes/class-bftd-send-window.php';
@@ -113,8 +114,18 @@ check(array('nothing', 0, 0) !== $W::confirm(6, false, $lunch) && 'none' === $W:
 $GLOBALS['SYNCED'] = array(); $GLOBALS['INPLAY'][42] = true;
 $GLOBALS['META'][42][BFTD_Send_Window::SENT_KEY] = $W::inputs(42);
 $GLOBALS['ME'] = 0;   // the hourly run is nobody
+$GLOBALS['TIDIED'] = array();
 $W::hourly($evening);
 check(array() === $GLOBALS['SYNCED'] && array() === $W::pending(), 'out of hours, the hourly run sends nothing at all');
+check(in_array(42, $GLOBALS['TIDIED'], true), 'but it does tidy what was already sent, which tells nobody, so a fix made in the evening does not wait for the morning (1.226.2)');
+$GLOBALS['TIDIED'] = array(); $was42 = $GLOBALS['INPUT'][42] ?? null; $GLOBALS['INPUT'][42] = 'changed';
+$sum = $W::tidy_all();
+check(!in_array(42, $GLOBALS['TIDIED'], true), 'one whose schedule changed since it was sent is left for the send');
+if (null === $was42) unset($GLOBALS['INPUT'][42]); else $GLOBALS['INPUT'][42] = $was42;
+$GLOBALS['TIDIED'] = array();
+$sum = $W::tidy_all();
+check($sum['students'] === count($GLOBALS['TIDIED']) && $sum['removed'] === $sum['students'] && $sum['unblocked'] === 2 * $sum['students'], 'and what it did is added up');
+$GLOBALS['TIDIED'] = array();
 $GLOBALS['INPUT'][41] = 'b2';
 $W::hourly($lunch);
 check(array(40, 42) === $GLOBALS['SYNCED'], 'in hours it keeps the days ahead filled for students whose schedule has not changed');
