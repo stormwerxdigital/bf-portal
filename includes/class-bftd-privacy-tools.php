@@ -158,6 +158,15 @@ class BFTD_Privacy_Tools {
 			}
 		}
 
+		// How they sign in, and their trusted browsers (1.227.0). No key, code or token.
+		if ( 1 === $page && class_exists( 'BFTD_Two_Factor' ) ) {
+			$data[] = array(
+				'group_id' => 'bftd-portal-2fa', 'group_label' => __( 'Two-step sign-in', 'bftd' ),
+				'item_id'  => 'bftd-2fa-' . $user->ID,
+				'data'     => BFTD_Two_Factor::export_data( $user->ID ),
+			);
+		}
+
 		$comments = get_comments( array(
 			'user_id' => (int) $user->ID, 'type' => 'bftd_thread', 'status' => 'all',
 			'number'  => self::PER_PAGE, 'offset' => ( $page - 1 ) * self::PER_PAGE, 'orderby' => 'comment_ID', 'order' => 'ASC',
@@ -219,6 +228,17 @@ class BFTD_Privacy_Tools {
 			$m = (int) $wpdb->query( $wpdb->prepare( "UPDATE $t SET actor_name = %s, actor_ip = NULL WHERE actor_id = %d", __( 'Removed', 'bftd' ), (int) $user->ID ) );
 			$k = (int) $wpdb->query( $wpdb->prepare( "UPDATE $t SET recipients = REPLACE( recipients, %s, %s ) WHERE recipients LIKE %s", $email, '[removed]', '%' . $wpdb->esc_like( $email ) . '%' ) );
 			if ( $m || $k ) $out['items_removed'] = true;
+		}
+
+		// Trusted browsers and waiting codes go; an authenticator app stays,
+		// or erasing would quietly weaken the account (1.227.0).
+		if ( class_exists( 'BFTD_Two_Factor' ) ) {
+			$tf = BFTD_Two_Factor::erase_data( $user->ID );
+			if ( $tf['removed'] ) $out['items_removed'] = true;
+			if ( $tf['retained'] ) {
+				$out['items_retained'] = true;
+				$out['messages'][]     = __( 'The account\'s authenticator app is kept so it stays protected; a manager can reset it from the person\'s profile.', 'bftd' );
+			}
 		}
 		return $out;
 	}

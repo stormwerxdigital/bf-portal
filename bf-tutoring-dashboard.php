@@ -5,7 +5,7 @@
  * Primary Branch: main
  * Plugin URI:  https://bftutoring.com
  * Description: The parent portal and the tutor back end for Brilliant Futures Tutoring. Reading diagnostics, living progress reports, lesson records, per-section conversations, a full activity log, and customisable email with send rules.
- * Version:     1.226.12
+ * Version:     1.227.0
  * Author:      Stormwerx Digital
  * Author URI:  https://stormwerxdigital.com
  * Text Domain: bftd
@@ -17,7 +17,7 @@
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'BFTD_VERSION', '1.226.12' );
+define( 'BFTD_VERSION', '1.227.0' );
 define( 'BFTD_PATH', plugin_dir_path( __FILE__ ) );
 define( 'BFTD_URL', plugin_dir_url( __FILE__ ) );
 
@@ -25,7 +25,7 @@ foreach ( array(
 	'time', 'picks', 'schema', 'roles', 'cpt', 'access', 'audit', 'access-log',
 	'emails', 'notices', 'attachments', 'report-images', 'threads', 'fields', 'library', 'skills', 'activities', 'library-view', 'items',
 	'schedule', 'change-notify', 'autosave', 'crm', 'ghl', 'calendars', 'bookings', 'send-window', 'calendar-view', 'attendance', 'schools', 'school-billing', 'invoices', 'privacy', 'privacy-tools', 'session-appt', 'forecast', 'start-appt', 'tutor-notes', 'prefill', 'derived', 'charts', 'sample', 'report-view', 'preview', 'metaboxes', 'brand', 'admin-experience',
-	'pay-period', 'stat-holidays', 'pay', 'stat-pay', 'pay-profile', 'accessibility', 'panels', 'welcome', 'deactivate', 'hardening',
+	'pay-period', 'stat-holidays', 'pay', 'stat-pay', 'pay-profile', 'accessibility', 'panels', 'welcome', 'deactivate', 'hardening', 'totp', 'qr', 'two-factor',
 	'availability', 'admin', 'students', 'sessions', 'oversight', 'timecards', 'settings', 'dashboard', 'view-as', 'ajax',
 ) as $file ) {
 	require_once BFTD_PATH . 'includes/class-bftd-' . $file . '.php';
@@ -98,6 +98,7 @@ final class BFTD_Plugin {
 		BFTD_Privacy::init();
 		BFTD_Privacy_Tools::init();
 		BFTD_Hardening::init();
+		BFTD_Two_Factor::init();      // two-step sign-in for everybody (1.227.0)
 		BFTD_Session_Appt::init();
 		BFTD_Forecast::init();
 		BFTD_Start_Appt::init();

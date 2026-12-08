@@ -1546,6 +1546,9 @@ class BFTD_Dashboard {
 		$section = BFTD_Schema::section( $area );
 		echo '<div class="bf-head"><h1>' . esc_html( $section ? $section['label'] : 'Resources' ) . '</h1></div>';
 
+		// A family's own two-step sign-in: emailed codes, or an app (1.227.0).
+		if ( 'sec-setup' === $area && class_exists( 'BFTD_Two_Factor' ) ) BFTD_Two_Factor::portal_card();
+
 		if ( ! $items ) {
 			echo '<p class="bf-empty">Nothing here yet.</p>';
 			return;

@@ -79,6 +79,8 @@ class BFTD_Deactivate {
 		update_user_meta( $user_id, self::BY, get_current_user_id() );
 		// Signed out everywhere, now.
 		if ( class_exists( 'WP_Session_Tokens' ) ) WP_Session_Tokens::get_instance( $user_id )->destroy_all();
+		// And no browser stays trusted to skip the sign-in code (1.227.0).
+		if ( class_exists( 'BFTD_Two_Factor' ) ) BFTD_Two_Factor::forget_browsers( $user_id );
 		self::log( $user_id, 'user_deactivated', 'was deactivated. They cannot sign in, and nothing is sent to them.' );
 		return true;
 	}

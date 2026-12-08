@@ -249,6 +249,10 @@ class BFTD_Admin_Experience {
 	/**
 	 * Application passwords stay administrator only. Using core's own filter
 	 * disables the capability rather than just hiding the row.
+	 *
+	 * Since two-step sign-in (1.227.0) this is also what stops a password
+	 * skipping the code: an application password signs in to the REST API
+	 * with no second step, so nobody but an administrator may have one.
 	 */
 	public static function restrict_app_passwords( $available, $user ) {
 		if ( ! $available ) return $available;

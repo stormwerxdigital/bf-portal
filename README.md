@@ -976,6 +976,91 @@ The nginx rule above covers all of it.
   and `nosniff`, and is never cached for a signed-in account.
   `bftd_portal_headers`.
 
+### Two-step sign-in (1.227.0)
+
+`BFTD_Two_Factor`, with `BFTD_TOTP` (the app's arithmetic) and `BFTD_QR`
+(the QR code). A password alone opens nothing, for anybody.
+
+- **Families** get a 6-digit code by email at each sign in. They set nothing
+  up. They can switch to an authenticator app, and back, from the portal's
+  Setup screen.
+- **Staff and administrators** use an authenticator app. One with no app signs
+  in once with an emailed code and is then held on the set up screen: wp-admin
+  and the portal redirect there, admin-ajax and the REST API answer 403, and
+  "View as client" is no way round it. Signing out stays open. They manage
+  their app from their profile.
+- **The flow.** The password is checked as before (same throttles, same one
+  message). When it is right, no sign-in cookie is sent and the session
+  WordPress made is destroyed; the code screen is drawn on
+  `wp-login.php?action=bftd_2fa` with a one-time token (32 random bytes, only
+  a keyed hash kept, ten minutes, used once, tied to the account; a waiting
+  sign in lasts half an hour at most). A right code sets the cookie and fires
+  `wp_login` as normal, so Last login, the activity log and `login_redirect`
+  behave as they did. `redirect_to` (checked by `wp_validate_redirect`),
+  "Remember me" and the wp-admin "session expired" box are carried through.
+  `wp_signon` from anywhere else is sent to the same screen.
+- **Emailed codes**: `random_int`, kept as a keyed hash, ten minutes, five
+  wrong tries and it is dead. One email a minute, five an hour per account,
+  twenty an hour per address. Sent in the branded wrapper by
+  `BFTD_Emails::send_security`, which the pause switch, quiet hours and the
+  daily cap do not hold (a family must always be able to sign in); never to a
+  deactivated account. Plain text code, no link, "If this wasn't you ...
+  change your password". The code is not in the subject or the preview.
+- **The app**: RFC 6238 (SHA-1, 6 digits, 30 s), one step either side, never a
+  step at or before the last one used (stored, and claimed in one statement so
+  two at once cannot both pass). The key is 20 random bytes, sealed at rest
+  with `sodium_crypto_secretbox` (AES-256-GCM through OpenSSL where sodium is
+  missing; nothing is ever stored in the clear) under a key made from the
+  site's AUTH salts, and bound to the account. **Changing the AUTH salts makes
+  every app key unreadable**: staff are then asked to set up again, and
+  families fall back to emailed codes. Ten one-time backup codes, kept as
+  hashes, shown once, remade from the set up screen.
+- **Changing your own app needs the one you have now.** Moving to a new phone
+  or app, or (families) turning the app off, needs a current code from the
+  app in use or an unused backup code, which is then used up; new backup
+  codes need a current code from the app. Same throttles and step rules as
+  signing in; a wrong one counts against them and is logged. So a session
+  left open on someone's computer cannot be used to take the account's
+  second step over. A manager's reset of somebody else's account is as before.
+- **The QR code** is drawn on this server as inline SVG by `BFTD_QR`, written
+  for the portal rather than vendored (byte mode, level M, versions 1 to 10):
+  no script, no chart service, nothing that sees the key leaves the site. The
+  key is shown to type in as well.
+- **Trusted browser**: "Trust this browser for 7 days" (ticked by default) sets
+  an HttpOnly, Secure (on HTTPS), SameSite=Lax cookie holding a random token,
+  one cookie per account. Only its hash is kept, with the date, the expiry, a
+  hint such as "Chrome on Windows" and the account's trust version; ten per
+  account at most. Every trusted browser ends at once on a password change
+  (`after_password_reset`, `wp_set_password`, `profile_update`), on "Log Out
+  Everywhere" on the profile, on a reset, and on deactivation.
+- **Wrong codes** count toward the sign-in throttles exactly as wrong passwords
+  do (`wp_login_failed`), and at most ten codes per account per quarter hour
+  are tried at all. Three wrong in ten minutes, a dead emailed code, an app set
+  up or replaced, a backup code used, new backup codes, an app turned off and a
+  reset are each in the activity log; no code, key or token ever is.
+- **Reset** (a lost phone): on the person's profile and the Users list. A
+  Tutor Manager or above may reset an account below their own rank; a staff
+  account only an administrator may reset. It removes the app, backup codes,
+  waiting codes and every trusted browser.
+- **Application passwords** sign in with no second step, so they stay
+  administrator only (`BFTD_Admin_Experience::restrict_app_passwords`).
+  XML-RPC is off. REST with a cookie is fine: the cookie only exists after the
+  code. WP-CLI is not affected. A host's "one-click login" that sets the
+  cookie itself is outside this.
+- **Emergency switch**: `define( 'BFTD_2FA_OFF', true );` in wp-config.php
+  turns the second step off for everyone (a notice says so in wp-admin until
+  it is removed). Settings, Login page shows the status: staff with an app,
+  families using one.
+- Filters: `bftd_2fa_required` (per user, default true), `bftd_2fa_trust_days`
+  (default 7, 0 for never), `bftd_2fa_send_limit`, `bftd_2fa_send_ip_limit`,
+  `bftd_2fa_tries`.
+- Export Personal Data includes how the person signs in and their trusted
+  browsers' dates; erasing removes the trusted browsers and waiting codes and
+  keeps the app (so the account stays protected). Deleting the plugin always
+  removes every `_bftd_2fa_*` user meta.
+- Tests: `tests/two-factor-maths.php` (RFC 4226 and 6238 vectors, base32, the
+  QR code read back by a decoder written separately).
+
 ## Extending
 
 Two filters, both used the way the Stormwerx plugin pair does it: add the hook

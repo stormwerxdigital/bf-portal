@@ -1333,6 +1333,8 @@ class BFTD_Settings {
 		</table>
 		<p class="description">The sign in form itself, password reset and every other WordPress route are left exactly as they ship. This is colour and copy only.</p>
 		<?php
+		// Who has an app, who gets emailed codes, and the emergency switch (1.227.0).
+		if ( class_exists( 'BFTD_Two_Factor' ) ) BFTD_Two_Factor::settings_section();
 	}
 
 	private static function tab_banner() {

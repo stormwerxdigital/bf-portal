@@ -7,6 +7,8 @@
  * counters, and the plugin's caches, some of which hold contact details read
  * from GoHighLevel. A key left behind by a deleted plugin still opens the
  * door if the plugin is ever put back, and nobody would think to rotate it.
+ * Two-step sign-in's user meta (authenticator keys, backup codes, trusted
+ * browsers, waiting codes) goes the same way (1.227.0).
  *
  * Content only when an administrator ticked "Delete all portal data when the
  * plugin is deleted" (Settings, Permissions). The default keeps it, because
@@ -34,7 +36,7 @@ function bftd_uninstall_site() {
 	foreach ( array( 'bftd_crm_key', 'bftd_crm_key_hash', 'bftd_crm_key_hint', 'bftd_crm_ips' ) as $option ) {
 		delete_option( $option );
 	}
-	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'bftd\\_rl\\_%' OR option_name LIKE '\\_transient\\_bftd\\_%' OR option_name LIKE '\\_transient\\_timeout\\_bftd\\_%'" );
+	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'bftd\\_rl\\_%' OR option_name LIKE 'bftd\\_2fa\\_%' OR option_name LIKE '\\_transient\\_bftd\\_%' OR option_name LIKE '\\_transient\\_timeout\\_bftd\\_%'" );
 	wp_cache_flush();
 
 	if ( ! get_option( 'bftd_delete_data_on_uninstall' ) ) return;
@@ -82,7 +84,11 @@ if ( is_multisite() ) {
 	bftd_uninstall_site();
 }
 
+// Two-step sign-in's keys, backup codes, trusted browsers and waiting codes
+// go either way (1.227.0): secrets left by a deleted plugin help nobody.
+global $wpdb;
+$wpdb->query( "DELETE FROM {$wpdb->usermeta} WHERE meta_key LIKE '\\_bftd\\_2fa\\_%'" );
+
 if ( $bftd_wipe_users ) {
-	global $wpdb;
 	$wpdb->query( "DELETE FROM {$wpdb->usermeta} WHERE meta_key LIKE 'bftd\\_%' OR meta_key LIKE '\\_bftd\\_%'" );
 }

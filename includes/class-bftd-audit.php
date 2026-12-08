@@ -97,6 +97,13 @@ class BFTD_Audit {
 			'staff_assigned'       => array( self::CAT_ACCESS,  'Tutor assigned' ),
 			'staff_unassigned'     => array( self::CAT_ACCESS,  'Tutor unassigned' ),
 			'crm_new_source'       => array( self::CAT_ACCESS,  'CRM connection used from a new address' ),   // (1.226.7)
+			// Two-step sign-in (1.227.0). Never a code or a key in the summary.
+			'2fa_enrolled'         => array( self::CAT_ACCESS,  'Authenticator app set up' ),
+			'2fa_app_off'          => array( self::CAT_ACCESS,  'Authenticator app turned off' ),
+			'2fa_backup_new'       => array( self::CAT_ACCESS,  'New backup codes made' ),
+			'2fa_backup_used'      => array( self::CAT_ACCESS,  'Signed in with a backup code' ),
+			'2fa_failed'           => array( self::CAT_ACCESS,  'Wrong sign-in codes' ),
+			'2fa_reset'            => array( self::CAT_ACCESS,  'Two-step sign-in reset' ),
 			// admin
 			'template_updated'     => array( self::CAT_ADMIN,   'Email template edited' ),
 			'template_restored'    => array( self::CAT_ADMIN,   'Email template restored to default' ),

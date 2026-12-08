@@ -471,6 +471,27 @@ class BFTD_Emails {
 		return $sent;
 	}
 
+	/**
+	 * A sign-in code (BFTD_Two_Factor, 1.227.0), in the same branded wrapper.
+	 *
+	 * Not a template and not held by the send rules: pausing outgoing email,
+	 * quiet hours or the daily cap must never stop a family signing in. Never
+	 * to a deactivated account. Logged like any email, with the summary the
+	 * caller gives, which never carries the code.
+	 */
+	public static function send_security( $to_email, $subject, $preview, $message, $context = array() ) {
+		if ( ! $to_email || ! is_email( $to_email ) ) return false;
+		if ( class_exists( 'BFTD_Deactivate' ) && BFTD_Deactivate::is_deactivated_email( $to_email ) ) return false;
+		list( $message, $plain ) = self::shield_raw( $message );
+		$sent = self::deliver( $to_email, $subject, self::wrap_html( $preview, $message, $plain ) );
+		BFTD_Audit::log( $sent ? 'email_sent' : 'email_failed', array(
+			'actor_id'   => isset( $context['actor_id'] ) ? (int) $context['actor_id'] : 0,
+			'summary'    => isset( $context['summary'] ) ? (string) $context['summary'] : 'Security email: "' . $subject . '"',
+			'recipients' => array( $to_email ),
+		) );
+		return $sent;
+	}
+
 	public static function html_content_type() { return 'text/html'; }
 
 	/**

@@ -71,6 +71,9 @@ class BFTD_Access_Log {
 
 	public static function record_login( $user_login, $user ) {
 		if ( empty( $user->ID ) ) return;
+		// A right password still owing its code is not a sign in yet (1.227.0):
+		// it is counted when the code is right.
+		if ( class_exists( 'BFTD_Two_Factor' ) && BFTD_Two_Factor::holding( $user->ID ) ) return;
 		$now = time();
 		// The form sets the cookie and then says it signed in: one sign in, not two.
 		if ( $now - (int) get_user_meta( $user->ID, self::LAST_LOGIN, true ) < 60 && (int) get_user_meta( $user->ID, self::LOGIN_COUNT, true ) > 0 ) return;
