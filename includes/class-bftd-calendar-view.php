@@ -153,6 +153,7 @@ class BFTD_Calendar_View {
 			'until'   => sanitize_text_field( wp_unslash( $_POST['until'] ?? '' ) ),
 			'type'    => sanitize_key( wp_unslash( $_POST['type'] ?? '' ) ),
 			'tutor'   => $tutor,
+			'override' => ! empty( $_POST['override'] ) ? 1 : 0,
 		) );
 		if ( is_wp_error( $r ) ) wp_send_json_error( array( 'message' => $r->get_error_message() ), 409 );
 		wp_send_json_success( array( 'booking' => $r ) );
@@ -164,7 +165,8 @@ class BFTD_Calendar_View {
 
 	public static function assets( $hook ) {
 		if ( false === strpos( (string) $hook, self::SLUG ) ) return;
-		wp_enqueue_script( 'bftd-calendar', BFTD_URL . 'assets/js/bftd-calendar.js', array(), BFTD_VERSION, true );
+		wp_enqueue_script( 'bftd-availability', BFTD_URL . 'assets/js/bftd-availability.js', array(), BFTD_VERSION, true );
+		wp_enqueue_script( 'bftd-calendar', BFTD_URL . 'assets/js/bftd-calendar.js', array( 'bftd-availability' ), BFTD_VERSION, true );
 	}
 
 	/**
@@ -277,6 +279,8 @@ class BFTD_Calendar_View {
 			if ( isset( $ids[ $e['id'] ] ) ) continue;
 			$out[] = $e;
 		}
+		// Blocked-off time in GoHighLevel, so it shows here (Karl, 1.226.0).
+		if ( class_exists( 'BFTD_Availability' ) ) foreach ( BFTD_Availability::blocked_events( $tutors, $from, $to ) as $e ) $out[] = $e;
 
 		usort( $out, function ( $a, $b ) { return strcmp( $a['date'] . $a['start'], $b['date'] . $b['start'] ); } );
 		return $out;

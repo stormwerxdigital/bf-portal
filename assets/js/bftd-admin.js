@@ -626,6 +626,36 @@ function bftdThumb( id, thumb, full ) {
 		if ( $( this ).val() ) $( this ).siblings( '.bftd-s-every' ).remove();
 	} );
 
+	/* Each new or changed booking row is checked as it is picked, its
+	   conflicts said under it, with Book anyway for that row (1.226.0). */
+	function rowAvail( $r ) {
+		var w = $r.data( 'avail' );
+		if ( w || ! window.bftdAvail ) return w;
+		var $tr = $( '<tr class="bftd-avail-tr"><td colspan="8"></td></tr>' ).insertAfter( $r );
+		w = window.bftdAvail( $tr.find( 'td' )[0], function () {
+			var date = $r.find( '.bftd-s-from' ).val(), time = $r.find( '.bftd-s-time' ).val();
+			if ( ! date || ! time ) return null;
+			return { student_id: $r.closest( '.bftd-sched' ).data( 'student' ), tutor: $r.find( '.bftd-s-tutor' ).val() || '', date: date, time: time,
+				minutes: $r.find( '.bftd-s-min' ).val(), repeat: $r.find( '.bftd-s-repeat' ).val(), until: $r.find( '.bftd-s-until' ).val() };
+		}, { ajax: BFTD.ajax_url, nonce: BFTD.nonce, name: function () {
+			var n = $r.find( 'input[name$="[id]"]' ).attr( 'name' ) || '';
+			return n.replace( /\[id\]$/, '[override]' );
+		} } );
+		$r.data( 'avail', w );
+		// On the element too: removing the row clears jQuery's data.
+		$r[0].bftdAvailTr = $tr[0];
+		return w;
+	}
+	$( document ).on( 'change', '.bftd-sched-row input, .bftd-sched-row select', function () {
+		var w = rowAvail( $( this ).closest( '.bftd-sched-row' ) );
+		if ( w ) w.run();
+	} );
+	$( document ).on( 'click', '.bftd-sched-rm', function () {
+		var row = $( this ).closest( 'tr' )[0];
+		if ( row && row.bftdAvailTr ) $( row.bftdAvailTr ).remove();
+		$( '.bftd-sched-row' ).each( function () { var w = $( this ).data( 'avail' ); if ( w ) w.rename(); } );
+	} );
+
 	$( document ).on( 'click', '.bftd-sched-add', function ( e ) {
 		e.preventDefault();
 		var $wrap = $( this ).closest( '.bftd-sched' );
@@ -791,6 +821,23 @@ function bftdThumb( id, thumb, full ) {
 		} );
 	}
 
+	/* The move is checked as the date and time are picked (1.226.0). */
+	var reschedAvail = null;
+	function reschedCheck() {
+		if ( ! window.bftdAvail ) return null;
+		if ( ! reschedAvail ) {
+			var box = $( '<div></div>' ).insertAfter( $modal().find( '.bftd-resched-warn' ) )[0];
+			reschedAvail = window.bftdAvail( box, function () {
+				var $m = $modal(), date = $m.find( '.bftd-resched-date' ).val(), time = $m.find( '.bftd-resched-time' ).val();
+				if ( ! resched.wrap || ! date || ! time ) return null;
+				return { student_id: resched.wrap.data( 'student' ), date: date, time: time, minutes: resched.mins || 50, repeat: 'once' };
+			}, { ajax: BFTD.ajax_url, nonce: BFTD.nonce } );
+		}
+		return reschedAvail;
+	}
+	$( document ).on( 'change input', '.bftd-resched-date, .bftd-resched-time', function () { var w = reschedCheck(); if ( w ) w.run(); } );
+	$( document ).on( 'click', '.bftd-cal-day', function () { var w = reschedCheck(); if ( w ) w.run(); } );
+
 	function openResched( $row ) {
 		resched.wrap   = $row.closest( '.bftd-sched' );
 		resched.key    = String( $row.data( 'key' ) );
@@ -807,6 +854,7 @@ function bftdThumb( id, thumb, full ) {
 		$m.find( '.bftd-resched-time' ).val( time );
 		$m.find( '.bftd-resched-reason' ).val( '' );
 		$m.find( '.bftd-resched-warn' ).attr( 'hidden', true );
+		if ( reschedAvail ) reschedAvail.clear();
 		$m[0].hidden = false;
 
 		loadMonth( date.slice( 0, 7 ) );
@@ -872,7 +920,8 @@ function bftdThumb( id, thumb, full ) {
 
 		var $btn = $( this ).prop( 'disabled', true );
 		except( resched.wrap, resched.key, 'move', {
-			date: date, time: time, reason: $m.find( '.bftd-resched-reason' ).val()
+			date: date, time: time, reason: $m.find( '.bftd-resched-reason' ).val(),
+			override: reschedAvail && reschedAvail.override() ? 1 : ''
 		} ).done( function () {
 			closeResched();
 		} ).fail( function ( xhr ) {

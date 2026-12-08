@@ -5,7 +5,7 @@
  * Primary Branch: main
  * Plugin URI:  https://bftutoring.com
  * Description: The parent portal and the tutor back end for Brilliant Futures Tutoring. Reading diagnostics, living progress reports, lesson records, per-section conversations, a full activity log, and customisable email with send rules.
- * Version:     1.225.4
+ * Version:     1.226.0
  * Author:      Stormwerx Digital
  * Author URI:  https://stormwerxdigital.com
  * Text Domain: bftd
@@ -13,7 +13,7 @@
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'BFTD_VERSION', '1.225.4' );
+define( 'BFTD_VERSION', '1.226.0' );
 define( 'BFTD_PATH', plugin_dir_path( __FILE__ ) );
 define( 'BFTD_URL', plugin_dir_url( __FILE__ ) );
 
@@ -22,7 +22,7 @@ foreach ( array(
 	'emails', 'notices', 'attachments', 'threads', 'fields', 'library', 'skills', 'activities', 'library-view', 'items',
 	'schedule', 'change-notify', 'autosave', 'crm', 'ghl', 'calendars', 'bookings', 'send-window', 'calendar-view', 'attendance', 'schools', 'school-billing', 'invoices', 'privacy', 'session-appt', 'forecast', 'start-appt', 'tutor-notes', 'prefill', 'derived', 'charts', 'sample', 'report-view', 'preview', 'metaboxes', 'brand', 'admin-experience',
 	'pay-period', 'stat-holidays', 'pay', 'stat-pay', 'pay-profile', 'accessibility', 'panels', 'welcome', 'deactivate',
-	'admin', 'students', 'sessions', 'oversight', 'timecards', 'settings', 'dashboard', 'view-as', 'ajax',
+	'availability', 'admin', 'students', 'sessions', 'oversight', 'timecards', 'settings', 'dashboard', 'view-as', 'ajax',
 ) as $file ) {
 	require_once BFTD_PATH . 'includes/class-bftd-' . $file . '.php';
 }
@@ -81,6 +81,7 @@ final class BFTD_Plugin {
 		BFTD_GHL::init();
 		BFTD_Calendars::init();
 		BFTD_Bookings::init();
+		BFTD_Availability::init();
 		BFTD_Send_Window::init();
 		BFTD_Calendar_View::init();
 		BFTD_Attendance::init();
@@ -123,7 +124,8 @@ final class BFTD_Plugin {
 		// The search rule every picker and library list uses, on its own so
 		// the same file can be tested outside a browser.
 		wp_enqueue_script( 'bftd-match', BFTD_URL . 'assets/js/bftd-match.js', array(), BFTD_VERSION, true );
-		wp_enqueue_script( 'bftd-admin', BFTD_URL . 'assets/js/bftd-admin.js', array( 'jquery', 'jquery-ui-sortable', 'bftd-match' ), BFTD_VERSION, true );
+		wp_enqueue_script( 'bftd-availability', BFTD_URL . 'assets/js/bftd-availability.js', array(), BFTD_VERSION, true );
+		wp_enqueue_script( 'bftd-admin', BFTD_URL . 'assets/js/bftd-admin.js', array( 'jquery', 'jquery-ui-sortable', 'bftd-match', 'bftd-availability' ), BFTD_VERSION, true );
 
 		// The Skills and Activities lists suggest records as somebody types in
 		// their search box, from the same index their search runs on.

@@ -193,6 +193,23 @@ class BFTD_Schedule {
 			// saved is left as it was, rather than vanishing on a later save.
 			$why = isset( $had[ $id ] ) ? '' : self::closed_rule( $rule );
 			if ( '' !== $why ) { $closed[] = $why; continue; }
+			// Conflicts in GoHighLevel for a new or changed booking, overridden
+			// per row with Book anyway (Karl, 1.226.0). One already saved and not
+			// changed is left as it was.
+			$old = $had[ $id ] ?? null;
+			$moved = ! $old || $old['from'] !== $rule['from'] || $old['time'] !== $rule['time'] || (int) $old['minutes'] !== (int) $rule['minutes'] || (int) $old['tutor'] !== (int) $rule['tutor'] || $old['repeat'] !== $rule['repeat'] || ( $old['until'] ?? '' ) !== $rule['until'];
+			if ( $moved && empty( $rule['local'] ) && class_exists( 'BFTD_Availability' ) ) {
+				$ok = ! empty( $row['override'] );
+				$no = BFTD_Availability::guard( self::effective_tutor( $student_id, $rule['tutor'] ), $student_id, array( 'date' => $rule['from'], 'time' => $rule['time'], 'minutes' => $rule['minutes'], 'repeat' => $rule['repeat'], 'until' => $rule['until'] ), $ok );
+				if ( '' !== $no ) {
+					$closed[] = $no;
+					if ( $old ) $out[] = $old;   // the booking as it was stays
+					continue;
+				}
+				if ( $ok ) $rule['override'] = 1;
+			} elseif ( $old && ! empty( $old['override'] ) ) {
+				$rule['override'] = 1;
+			}
 			$out[] = $rule;
 		}
 
@@ -263,7 +280,7 @@ class BFTD_Schedule {
 	 * Cancel or move one occurrence. Keyed by the original date and time, so
 	 * a rule change never orphans an exception into the wrong slot.
 	 */
-	public static function set_exception( $student_id, $key, $action, $to_date = '', $to_time = '', $reason = '', $to_minutes = 0, $to_tutor = 0 ) {
+	public static function set_exception( $student_id, $key, $action, $to_date = '', $to_time = '', $reason = '', $to_minutes = 0, $to_tutor = 0, $override = false ) {
 		$all = self::exceptions( $student_id );
 
 		// A session already rescheduled is listed under its new date, but
@@ -316,6 +333,12 @@ class BFTD_Schedule {
 							'%s already has %d sessions on %s, which is a full day. Pick another date, or hand this session to another tutor.',
 							$who, self::daily_cap(), $when
 						) );
+					}
+
+					// Conflicts in GoHighLevel, overridden per move (Karl, 1.226.0).
+					if ( class_exists( 'BFTD_Availability' ) ) {
+						$no = BFTD_Availability::guard( $tutor, $student_id, array( 'date' => $to, 'time' => $time, 'minutes' => $mins, 'repeat' => 'once' ), (bool) $override );
+						if ( '' !== $no ) return new WP_Error( 'bftd_conflict', $no );
 					}
 				}
 			}
@@ -383,6 +406,14 @@ class BFTD_Schedule {
 		$split = self::split_by_cap( $student_id, array_merge( $have, array( $rule ) ) );
 		foreach ( $split['rejected'] as $r ) {
 			if ( $r['rule']['id'] === $rule['id'] ) return new WP_Error( 'bftd_booking', self::explain_rejection( $r ) );
+		}
+
+		// Conflicts in GoHighLevel, overridden per booking (Karl, 1.226.0). Not
+		// for one made from a session already given (quiet): that is history.
+		if ( ! $quiet && class_exists( 'BFTD_Availability' ) ) {
+			$no = BFTD_Availability::guard( self::effective_tutor( $student_id, $rule['tutor'] ), $student_id, array( 'date' => $rule['from'], 'time' => $rule['time'], 'minutes' => $rule['minutes'], 'repeat' => $rule['repeat'], 'until' => $rule['until'] ), ! empty( $raw['override'] ) );
+			if ( '' !== $no ) return new WP_Error( 'bftd_conflict', $no );
+			if ( ! empty( $raw['override'] ) ) $rule['override'] = 1;
 		}
 
 		$have[] = $rule;
@@ -1217,7 +1248,9 @@ class BFTD_Schedule {
 			isset( $_POST['reason'] ) ? wp_unslash( $_POST['reason'] ) : '',
 			isset( $_POST['minutes'] ) ? absint( $_POST['minutes'] ) : 0,
 			// Another tutor for one session is a manager's change (1.193).
-			( isset( $_POST['tutor'] ) && BFTD_Roles::can_manage() && BFTD_Roles::is_staff( absint( $_POST['tutor'] ) ) ) ? absint( $_POST['tutor'] ) : 0
+			( isset( $_POST['tutor'] ) && BFTD_Roles::can_manage() && BFTD_Roles::is_staff( absint( $_POST['tutor'] ) ) ) ? absint( $_POST['tutor'] ) : 0,
+			// Book anyway, for this move (1.226.0).
+			! empty( $_POST['override'] )
 		);
 
 		if ( is_wp_error( $done ) ) {

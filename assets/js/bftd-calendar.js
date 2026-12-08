@@ -204,7 +204,7 @@
 
 	/* ---- drawing ---- */
 	function chip( e, timed ) {
-		var cls = 'bftd-calv-ev is-' + ( 'ghl' === e.kind ? 'ghl' : e.status ) + ( e.draft ? ' is-draft' : '' ) + ( 'assessment' === e.type ? ' is-assessment' : '' );
+		var cls = 'bftd-calv-ev is-' + ( 'ghl' === e.kind ? 'ghl' : 'blocked' === e.kind ? 'blocked' : e.status ) + ( e.draft ? ' is-draft' : '' ) + ( 'assessment' === e.type ? ' is-assessment' : '' );
 		var who = C.tutors[ e.tutor ] || '';
 		var says = e.title + ', ' + clock( e.start ) + ' to ' + clock( e.end ) + ( who ? ', ' + who : '' )
 			+ ( e.type_label ? ', ' + e.type_label : '' )
@@ -332,6 +332,7 @@
 			+ '</div><div class="bftd-calv-pop-body">';
 		if ( 'moved' === e.status ) h += '<p class="description">Rescheduled to ' + esc( e.moved_to ) + '.</p>';
 		if ( 'ghl' === e.kind ) h += '<p class="description">Made in GoHighLevel, not on a student\'s schedule.</p>';
+		else if ( 'blocked' === e.kind ) h += '<p class="description">Blocked off in GoHighLevel: the tutor is not available. Change it there.</p>';
 		else if ( 'held' === e.status ) h += '<p class="description">Attended.</p>';
 		else if ( 'noshow' === e.status ) h += '<p class="description">No show.</p>';
 		else if ( 'cancelled' === e.status ) h += '<p class="description">Cancelled.</p>';
@@ -402,6 +403,18 @@
 		var form = pop.querySelector( '.bftd-calv-edit' );
 		if ( ! form ) return;
 		var said = form.querySelector( '.bftd-calv-said' );
+		// A session moved here is checked as it is picked (1.226.0).
+		var moveAvail = null;
+		if ( window.bftdAvail && 'session' === e.kind ) {
+			var mBox = document.createElement( 'div' );
+			said.before( mBox );
+			moveAvail = window.bftdAvail( mBox, function () {
+				var f = form.elements;
+				if ( ! f.date.value || ! f.time.value || ( f.date.value === e.date && f.time.value === e.start ) ) return null;
+				return { student_id: e.student_id, tutor: f.tutor ? f.tutor.value : e.tutor, date: f.date.value, time: f.time.value, minutes: f.minutes ? f.minutes.value : 50, repeat: 'once' };
+			}, { ajax: C.ajax, nonce: C.nonce } );
+			form.addEventListener( 'change', function ( ev ) { if ( ! ev.target.classList.contains( 'bftd-avail-override' ) ) moveAvail.run(); } );
+		}
 		function send( what ) {
 			var f = form.elements, data;
 			if ( 'ghl' === e.kind ) {
@@ -412,6 +425,7 @@
 					data.date = f.date.value; data.time = f.time.value;
 					if ( f.minutes ) data.minutes = f.minutes.value;
 					if ( f.tutor ) data.tutor = f.tutor.value;
+					if ( moveAvail && moveAvail.override() ) data.override = 1;
 				}
 			}
 			said.textContent = 'Saving…';
@@ -495,6 +509,20 @@
 		}
 		addBtn.addEventListener( 'click', function () { openAdd( addForm.hidden ); } );
 		addForm.querySelector( '.bftd-calv-add-close' ).addEventListener( 'click', function () { openAdd( false ); addBtn.focus(); } );
+		// Conflicts and availability, said as the booking is picked (1.226.0).
+		var addAvail = null;
+		if ( window.bftdAvail ) {
+			var aBox = document.createElement( 'div' );
+			addForm.querySelector( '.bftd-calv-add-do' ).before( aBox );
+			addAvail = window.bftdAvail( aBox, function () {
+				var f = addForm.elements;
+				if ( ! f.student_id.value || ! f.date.value || ! f.time.value ) return null;
+				return { student_id: f.student_id.value, tutor: f.tutor ? f.tutor.value : '', date: f.date.value, time: f.time.value,
+					minutes: f.minutes.value, repeat: f.repeat.value, until: 'weekly' === f.repeat.value ? f.until.value : '' };
+			}, { ajax: C.ajax, nonce: C.nonce } );
+			addForm.addEventListener( 'change', function ( ev ) { if ( ! ev.target.classList.contains( 'bftd-avail-override' ) ) addAvail.run(); } );
+			addForm.addEventListener( 'input', function ( ev ) { if ( 'time' === ev.target.name || 'minutes' === ev.target.name ) addAvail.run(); } );
+		}
 		addForm.elements.repeat.addEventListener( 'change', function () { untilBox.hidden = 'weekly' !== addForm.elements.repeat.value; } );
 		// Say at once when the date picked is closed; the server refuses it anyway.
 		addForm.elements.date.addEventListener( 'change', function () {
@@ -508,10 +536,12 @@
 			var data = { action: 'bftd_calendar_book', student_id: f.student_id.value, type: f.type.value, date: f.date.value, time: f.time.value,
 				minutes: f.minutes.value, repeat: f.repeat.value, until: 'weekly' === f.repeat.value ? f.until.value : '' };
 			if ( f.tutor ) data.tutor = f.tutor.value;
+			if ( addAvail && addAvail.override() ) data.override = 1;
 			addSaid.textContent = 'Booking…';
 			post( data ).then( function ( res ) {
 				if ( res && res.success ) {
 					addSaid.textContent = 'Booked. Confirm it in the banner when you are done, and the family is told.';
+					if ( addAvail ) addAvail.clear();
 					state.date = data.date; load();
 					document.dispatchEvent( new Event( 'bftd:schedule-changed' ) );
 					return;
