@@ -246,6 +246,50 @@ class BFTD_Bookings {
 		return $out;
 	}
 
+	/**
+	 * Is this blocked slot's title the student's name? Their first name, or
+	 * their whole name, any case, as tutors type them ("kaine", "Shannon").
+	 */
+	public static function names_student( $title, $student ) {
+		$t = strtolower( trim( preg_replace( '/\s+/', ' ', (string) $title ) ) );
+		$n = strtolower( trim( preg_replace( '/\s+/', ' ', (string) $student ) ) );
+		if ( '' === $t || '' === $n ) return false;
+		$first = strtok( $n, ' ' );
+		return $t === $n || $t === $first;
+	}
+
+	/**
+	 * Remove the tutors' blocked slots that hold these sessions: the same
+	 * tutor, the same start, and named for the student. Any other block,
+	 * personal time included, is left alone. How many went (1.225.4).
+	 */
+	public static function clear_blocks( $wanted, $student ) {
+		$by = array();
+		foreach ( $wanted as $w ) {
+			$u = (string) ( $w['user'] ?? '' );
+			$s = (int) strtotime( (string) $w['start'] );
+			if ( '' === $u || ! $s ) continue;
+			$by[ $u ][ $s ] = true;
+		}
+		$gone = 0;
+		foreach ( $by as $user => $starts ) {
+			list( , $data, $err ) = BFTD_GHL::request( 'GET', '/calendars/blocked-slots', array(
+				'locationId' => BFTD_GHL::location(), 'userId' => $user,
+				'startTime'  => ( min( array_keys( $starts ) ) - 3600 ) * 1000, 'endTime' => ( max( array_keys( $starts ) ) + 7200 ) * 1000,
+			), null, self::VERSION );
+			if ( '' !== $err ) continue;
+			foreach ( (array) ( $data['events'] ?? $data['blockedSlots'] ?? array() ) as $b ) {
+				if ( empty( $b['id'] ) || ! empty( $b['deleted'] ) ) continue;
+				if ( isset( $b['assignedUserId'] ) && '' !== (string) $b['assignedUserId'] && (string) $b['assignedUserId'] !== $user ) continue;
+				if ( ! isset( $starts[ (int) strtotime( (string) ( $b['startTime'] ?? '' ) ) ] ) ) continue;
+				if ( ! self::names_student( $b['title'] ?? '', $student ) ) continue;
+				list( $code, , $err ) = BFTD_GHL::request( 'DELETE', '/calendars/events/' . rawurlencode( (string) $b['id'] ), array(), null, self::VERSION );
+				if ( '' === $err || 404 === (int) $code ) $gone++;
+			}
+		}
+		return $gone;
+	}
+
 	/** GoHighLevel no longer has this appointment (1.225.2). */
 	public static function gone( $code, $err ) {
 		return 404 === (int) $code || (bool) preg_match( '/(event|appointment) id is invalid|not found|does not exist/i', (string) $err );
@@ -361,6 +405,11 @@ class BFTD_Bookings {
 			}
 		}
 
+		// A tutor's own blocked slot holding one of these sessions, named for
+		// the student, is removed: the appointment holds the time now, and the
+		// block only doubled it on the calendar (Karl, 1.225.4).
+		$state['unblocked'] = $wanted ? self::clear_blocks( $wanted, (string) get_post_field( 'post_title', $sid ) ) : 0;
+
 		$fail = array();
 		foreach ( $wanted as $key => $w ) {
 			$had = $map[ $key ] ?? null;
@@ -403,8 +452,9 @@ class BFTD_Bookings {
 
 		update_post_meta( $sid, self::MAP_KEY, $map );
 		if ( $fail ) $state['error'] = 'GoHighLevel did not take ' . count( $fail ) . ' of the changes: ' . $fail[0];
-		if ( $state['made'] || $state['moved'] || $state['cancelled'] || $state['adopted'] || $state['removed'] ) {
+		if ( $state['made'] || $state['moved'] || $state['cancelled'] || $state['adopted'] || $state['removed'] || $state['unblocked'] ) {
 			$bits = array();
+			if ( $state['unblocked'] ) $bits[] = $state['unblocked'] . ' blocked slot' . ( 1 === $state['unblocked'] ? '' : 's' ) . ' for these sessions removed';
 			if ( $state['adopted'] ) $bits[] = $state['adopted'] . ' already there, kept';
 			if ( $state['removed'] ) $bits[] = $state['removed'] . ' duplicate' . ( 1 === $state['removed'] ? '' : 's' ) . ' removed';
 			if ( $state['made'] )      $bits[] = $state['made'] . ' booked';

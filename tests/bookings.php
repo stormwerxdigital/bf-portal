@@ -24,6 +24,8 @@ function wp_remote_request($url, $args) {
   $GLOBALS['CALLS'][] = array($m, $path, $body, $q, $args['headers']['Version']);
   if ('GET' !== $m && !empty($GLOBALS['BUSY'])) { $GLOBALS['BUSY']--; return array('code' => 429, 'body' => json_encode(array('message' => 'Too Many Requests'))); }
   if ('PUT' === $m && !empty($GLOBALS['GONE_PUT'])) return array('code' => 400, 'body' => json_encode(array('message' => 'The event id is invalid.')));
+  if ('GET' === $m && '/calendars/blocked-slots' === $path) return array('code' => 200, 'body' => json_encode(array('events' => array_values($GLOBALS['BLOCKS'] ?? array()))));
+  if ('DELETE' === $m && 0 === strpos($path, '/calendars/events/') && isset($GLOBALS['BLOCKS'][basename($path)])) { unset($GLOBALS['BLOCKS'][basename($path)]); return array('code' => 200, 'body' => '{"succeded":true}'); }
   if ('GET' === $m && '/calendars/events' === $path) return array('code' => 200, 'body' => json_encode(array('events' => array_values($GLOBALS['HELD'] ?? array()))));
   if ('DELETE' === $m && 0 === strpos($path, '/calendars/events/') && isset($GLOBALS['HELD'])) { unset($GLOBALS['HELD'][basename($path)]); }
   if ('POST' === $m && '/calendars/events/appointments' === $path && false !== strpos($body['startTime'] ?? '', 'T06:00')) return array('code' => 400, 'body' => json_encode(array('message' => 'The slot you have selected is no longer available.')));
@@ -280,6 +282,25 @@ $s = run();
 check(0 === $s['adopted'] && 0 === $s['removed'] && array() === calls('DELETE'), 'the next send finds nothing to tidy');
 unset($GLOBALS['HELD']);
 
+/* ---- a tutor's own blocks for these sessions (1.225.4) ---- */
+$blk = function ($id, $date, $time, $title, $user = 'U-L') { return array('id' => $id, 'title' => $title, 'assignedUserId' => $user, 'startTime' => $date . 'T' . $time . ':00-07:00', 'endTime' => $date . 'T' . $time . ':00-07:00'); };
+$GLOBALS['META'][40][BFTD_Bookings::MAP_KEY] = array();
+$GLOBALS['OCC'] = array(occ($D8, '16:00'), occ($D15, '16:00'));
+$GLOBALS['BLOCKS'] = array(
+  'B1' => $blk('B1', $D8, '16:00', 'ana'),
+  'B2' => $blk('B2', $D15, '16:00', 'Ana Lee'),
+  'B3' => $blk('B3', $D15, '17:00', 'Ana'),
+  'B4' => $blk('B4', $D8, '16:00', 'Dentist'),
+  'B5' => $blk('B5', $D8, '16:00', 'Ana', 'U-OTHER'),
+);
+$s = run();
+check(2 === $s['unblocked'] && !isset($GLOBALS['BLOCKS']['B1']) && !isset($GLOBALS['BLOCKS']['B2']), 'a tutor\'s blocked slot holding a session, named for the student (first name or whole name, any case), is removed');
+check(isset($GLOBALS['BLOCKS']['B3'], $GLOBALS['BLOCKS']['B4'], $GLOBALS['BLOCKS']['B5']), 'one at another time, one named for something else, and another tutor\'s are left alone');
+check(2 === $s['made'], 'and the sessions are booked');
+check(false !== strpos(implode(' ', $GLOBALS['AUDIT']), '2 blocked slots for these sessions removed'), 'and the history says so');
+check(BFTD_Bookings::names_student(' KAINE ', 'Kaine Miller') && !BFTD_Bookings::names_student('Kai', 'Kaine Miller') && !BFTD_Bookings::names_student('', 'Kaine Miller'), 'a name has to match the student\'s, not just start like it');
+unset($GLOBALS['BLOCKS']);
+
 /* ---- where it is wired ---- */
 $sc = file_get_contents(BFTD_PATH . 'includes/class-bftd-schedule.php');
 check(false !== strpos($sc, "do_action( 'bftd_schedule_changed', \$student_id );") && false !== strpos($sc, 'BFTD_Bookings::occ_mark( $student_id, $o )'), 'cancelling or moving a session sends it on, and the list shows it');
@@ -290,7 +311,7 @@ $sw = file_get_contents(BFTD_PATH . 'includes/class-bftd-send-window.php');
 check(false !== strpos($sw, "add_action( 'save_post', array( __CLASS__, 'on_save' ), 100, 2 );") && false === strpos($sw, "add_action( 'save_post_'"), 'a change is noted after the student\'s form is saved, so the choice just made is the one held (save_post_bftd_student runs before it)');
 check(false !== strpos($sw, "if ( ! \$post || BFTD_CPT::STUDENT !== \$post->post_type ) return;"), 'and only for students');
 check(false === strpos($bk, "add_action("), 'and nothing in the mirror sends by itself any more: only on confirm, in hours (1.200)');
-check(2 === preg_match_all("/request\\( 'DELETE'/", $bk) && false !== strpos($bk, 'public static function delete_quietly(') && false !== strpos($bk, 'if ( $id === $mine || isset( $known[ $id ] ) ) continue;'), 'a session is only deleted from GoHighLevel when somebody deletes it, or as an extra copy of one of ours (1.225.3); one dropped from the schedule is cancelled, so its history stays (1.201)');
+check(3 === preg_match_all("/request\\( 'DELETE'/", $bk) && false !== strpos($bk, 'public static function delete_quietly(') && false !== strpos($bk, 'if ( $id === $mine || isset( $known[ $id ] ) ) continue;') && false !== strpos($bk, "if ( ! self::names_student( \$b['title'] ?? '', \$student ) ) continue;"), 'a session is only deleted from GoHighLevel when somebody deletes it, as an extra copy of one of ours (1.225.3), or as a tutor\'s block for it (1.225.4); one dropped from the schedule is cancelled, so its history stays (1.201)');
 
 echo $fail ? "\nFAIL\n" : "\nPASS\n";
 exit($fail ? 1 : 0);
