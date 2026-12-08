@@ -32,6 +32,11 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  * the media lists, the caps and the attachment page here answer for them too,
  * with "may this person see the student" in place of "may they see the
  * conversation".
+ *
+ * (1.226.11) And every other file in the media library: BFTD_Report_Images
+ * marks it PRIVATE_KEY, and the link here serves it to anybody signed in with
+ * a portal role. A PDF or a picture opens in the browser; any other kind is
+ * downloaded, so nothing uploaded is ever run as a page of this site.
  */
 class BFTD_Attachments {
 
@@ -319,21 +324,40 @@ class BFTD_Attachments {
 		}
 		$id = (int) $_GET['bftd_file'];
 
-		// The name it came with, not the random one on disk (1.226.4). Quotes and
-		// control characters out of the plain form; the full name in RFC 5987.
-		$name  = self::display_name( $id, $path );
-		$plain = preg_replace( '/[^\x20-\x7e]|["\\\\]/', '_', $name );
-		// A report image is asked for by the same viewer many times while the
-		// report is open; its address holds for the hour (1.226.10).
-		$report = class_exists( 'BFTD_Report_Images' ) && BFTD_Report_Images::is_private( $id );
-
-		header( 'Content-Type: ' . get_post_mime_type( $id ) );
-		header( 'Content-Length: ' . filesize( $path ) );
-		header( 'Content-Disposition: inline; filename="' . $plain . '"; filename*=UTF-8\'\'' . rawurlencode( $name ) );
-		header( 'X-Content-Type-Options: nosniff' );
-		header( 'Cache-Control: private, max-age=' . ( $report ? 3600 : 600 ) );
+		foreach ( self::serve_headers( $id, $path ) as $h ) header( $h );
 		readfile( $path );
 		exit;
+	}
+
+	/**
+	 * The headers a file goes out with (1.226.11: worked out here, so they can
+	 * be checked without sending anything).
+	 *
+	 * The name it came with, not the random one on disk (1.226.4). Quotes and
+	 * control characters out of the plain form; the full name in RFC 5987.
+	 * Its own type; inline for a PDF or a picture, which the browser shows,
+	 * and a download for anything else (a Word file, a text file, an SVG),
+	 * which is never drawn as a page of this site. Never sniffed.
+	 */
+	public static function serve_headers( $id, $path ) {
+		$name  = self::display_name( $id, $path );
+		$plain = preg_replace( '/[^\x20-\x7e]|["\\\\]/', '_', $name );
+		$mime  = (string) get_post_mime_type( $id );
+		// A preview picture of a PDF, or a size of an image, is its own type, not the attachment's (1.226.11).
+		$check = wp_check_filetype( $path );
+		if ( ! empty( $check['type'] ) ) $mime = $check['type'];
+		if ( '' === $mime ) $mime = 'application/octet-stream';
+		$inline = 'application/pdf' === $mime || ( 0 === strpos( $mime, 'image/' ) && 'image/svg+xml' !== $mime );
+		// A private library file or report image is asked for by the same viewer
+		// many times while a page is open; its address holds for the hour (1.226.10).
+		$long = class_exists( 'BFTD_Report_Images' ) && BFTD_Report_Images::is_private( $id );
+		return array(
+			'Content-Type: ' . $mime,
+			'Content-Length: ' . filesize( $path ),
+			'Content-Disposition: ' . ( $inline ? 'inline' : 'attachment' ) . '; filename="' . $plain . '"; filename*=UTF-8\'\'' . rawurlencode( $name ),
+			'X-Content-Type-Options: nosniff',
+			'Cache-Control: private, max-age=' . ( $long ? 3600 : 600 ),
+		);
 	}
 
 	/**
@@ -341,8 +365,9 @@ class BFTD_Attachments {
 	 * can be asked directly: the file to send, or why not.
 	 *
 	 * A message file needs access to its conversation; a report image
-	 * (BFTD_Report_Images) needs the viewer to be allowed to see its student.
-	 * Anything else is refused, as before.
+	 * (BFTD_Report_Images) needs the viewer to be allowed to see its student;
+	 * any other private file (1.226.11) needs a portal role. Anything else, a
+	 * public file among them, is refused, as before.
 	 *
 	 * @param array $q bftd_file, size, u, e, sig
 	 * @return string|WP_Error
@@ -380,6 +405,10 @@ class BFTD_Attachments {
 		$path = get_attached_file( $id );
 		if ( ! $path || 'full' === $size ) return $path;
 		$meta = wp_get_attachment_metadata( $id );
+		// A PDF's own "full" preview picture, which is not the PDF (1.226.11).
+		if ( 'full-preview' === $size ) {
+			return empty( $meta['sizes']['full']['file'] ) ? $path : dirname( $path ) . '/' . wp_basename( $meta['sizes']['full']['file'] );
+		}
 		foreach ( (array) ( $meta['sizes'] ?? array() ) as $name => $s ) {
 			if ( sanitize_key( $name ) === $size && ! empty( $s['file'] ) ) return dirname( $path ) . '/' . wp_basename( $s['file'] );
 		}
@@ -422,13 +451,20 @@ class BFTD_Attachments {
 		return $also ? array( 'relation' => 'AND', $meta_query, $ours, $also ) : array( 'relation' => 'AND', $meta_query, $ours );
 	}
 
-	/** The report-image part of exclude(), or null where it lets everything through (1.226.10). */
+	/**
+	 * The report-image part of exclude(), or null where it lets everything
+	 * through (1.226.10). (1.226.11) Somebody who is not staff (a family, a
+	 * visitor reading the REST media list) is shown no private file at all:
+	 * a family is handed a file on the page that uses it, not a list.
+	 */
 	private static function report_clause( $user_id = 0 ) {
 		if ( ! class_exists( 'BFTD_Report_Images' ) ) return null;
 		$user_id = $user_id ? (int) $user_id : get_current_user_id();
 		if ( $user_id && class_exists( 'BFTD_Roles' ) && BFTD_Roles::can_manage( $user_id ) ) return null;
 		$none = array( 'key' => BFTD_Report_Images::KEY, 'compare' => 'NOT EXISTS' );
-		if ( ! $user_id || ! class_exists( 'BFTD_Roles' ) || ! BFTD_Roles::is_staff( $user_id ) ) return $none;
+		if ( ! $user_id || ! class_exists( 'BFTD_Roles' ) || ! BFTD_Roles::is_staff( $user_id ) ) {
+			return array( 'relation' => 'AND', $none, array( 'key' => BFTD_Report_Images::PRIVATE_KEY, 'compare' => 'NOT EXISTS' ) );
+		}
 		$students = array_map( 'absint', BFTD_Access::visible_student_ids( $user_id ) );
 		if ( ! $students ) return $none;
 		return array( 'relation' => 'OR', $none, array( 'key' => BFTD_Report_Images::KEY, 'value' => $students, 'compare' => 'IN' ) );
@@ -490,6 +526,7 @@ class BFTD_Attachments {
 		$comment_id = (int) get_post_meta( $id, self::LINK_KEY, true );
 		// A report image follows its student (1.226.10): whoever cannot see the
 		// child cannot open, edit or delete the picture of their work either.
+		// Any other private file (1.226.11) the same way, by its own rule.
 		if ( ! $comment_id && class_exists( 'BFTD_Report_Images' ) && BFTD_Report_Images::is_private( $id ) ) {
 			if ( ! self::sees_all( $user_id ) && ! BFTD_Report_Images::can_view( $id, $user_id ) ) $caps[] = 'do_not_allow';
 			return $caps;

@@ -5,7 +5,7 @@
  * Primary Branch: main
  * Plugin URI:  https://bftutoring.com
  * Description: The parent portal and the tutor back end for Brilliant Futures Tutoring. Reading diagnostics, living progress reports, lesson records, per-section conversations, a full activity log, and customisable email with send rules.
- * Version:     1.226.10
+ * Version:     1.226.11
  * Author:      Stormwerx Digital
  * Author URI:  https://stormwerxdigital.com
  * Text Domain: bftd
@@ -17,7 +17,7 @@
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'BFTD_VERSION', '1.226.10' );
+define( 'BFTD_VERSION', '1.226.11' );
 define( 'BFTD_PATH', plugin_dir_path( __FILE__ ) );
 define( 'BFTD_URL', plugin_dir_url( __FILE__ ) );
 
@@ -74,7 +74,7 @@ final class BFTD_Plugin {
 		BFTD_Emails::init();
 		BFTD_Notices::init();
 		BFTD_Attachments::init();
-		BFTD_Report_Images::init();   // pictures of a child's work kept private (1.226.10)
+		BFTD_Report_Images::init();   // pictures of a child's work kept private (1.226.10); every file (1.226.11)
 		BFTD_Threads::init();
 		BFTD_Change_Notify::init();
 		BFTD_Autosave::init();

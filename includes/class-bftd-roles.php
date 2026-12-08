@@ -664,6 +664,18 @@ class BFTD_Roles {
 		return user_can( $user_id, self::STAFF_CAP ) || user_can( $user_id, 'manage_options' );
 	}
 
+	/**
+	 * Somebody the portal is for: a family, a tutor, a manager or an
+	 * administrator (1.226.11, who may open the portal's private files). A
+	 * signed-out visitor, or an account with only some other plugin's role,
+	 * is not.
+	 */
+	public static function is_portal_user( $user_id = null ) {
+		$user_id = $user_id ? (int) $user_id : get_current_user_id();
+		if ( ! $user_id ) return false;
+		return self::is_staff( $user_id ) || self::rank( $user_id ) >= 0;
+	}
+
 	/** What to call this person's role in a list, in plain words. */
 	public static function role_name( $user_id ) {
 		$user = get_userdata( $user_id );

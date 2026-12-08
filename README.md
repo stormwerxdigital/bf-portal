@@ -3,7 +3,7 @@
 The parent portal and the tutor back end for bftutoring.com. Built on the
 Stormwerx Client Dashboard architecture, adapted to a tutoring practice.
 
-Version 1.226.10 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
+Version 1.226.11 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
 
 Source of truth: <https://github.com/stormwerxdigital/bf-portal>, branch `main`.
 The plugin header carries `GitHub Plugin URI` and `Primary Branch`, so Git
@@ -798,6 +798,87 @@ wp bftd report-images --undo     # puts every moved one back, text included
   so a stopped run is finished by the next one and `--undo` can reverse it.
   Administrators get a notice with the count and a button that moves the next
   20.
+
+### Every file private (1.226.11)
+
+"All files and media need to be private." The same machinery now covers the
+whole media library: resources, skills and activities, pictures and PDFs on
+pages and posts, a PDF on a report, anything unattached.
+
+- Every upload, of any type, goes to `uploads/bftd-private/YYYY/MM/` under a
+  random name (photos lose their EXIF), keeping the name it came with in
+  `_bftd_original_name` for display and the download. Uploaded to a child's
+  record it is the child's (`_bftd_report_student`, the 1.226.10 rule, now
+  for a PDF or any other file too, titled "Student file"); anything else is
+  marked `_bftd_private_media` and keeps its own title.
+- Who may open one: a child's file, as 1.226.10 (administrators and managers,
+  the student's tutors, the student's family). Anything else: anybody signed
+  in with a portal role, staff or family (`BFTD_Roles::is_portal_user`). A
+  signed-out visitor, or an account with no portal role, never; the REST item
+  and the attachment page are not found for them. The media window, Media
+  Library and REST media list show private files to staff only.
+- A PDF or a picture opens in the browser; anything else (Word, text, SVG) is
+  sent as a download. Every file goes with its own type and `nosniff`. A
+  PDF's preview pictures, where the server made them, are served as pictures.
+- Signed links wherever WordPress hands out an address: the attachment URL,
+  every size and srcset, the original image, the media window, REST media
+  items, `esc_url` of a file address (link fields), and HTML as it is drawn:
+  `the_content`, the excerpt, widgets, the media blocks in templates
+  (`render_block_core/image` and the rest), `pre_kses` and the classic editor.
+  The block editor is handed signed links in what it loads (the REST `raw`
+  content, block comments included, so a cover or file block still checks
+  out) and the file addresses are put back on save (`content_save_pre`), so
+  nothing stored expires.
+
+What stays public, and why (`BFTD_Report_Images::public_ids()`, filterable
+with `bftd_public_media`). Only what is fetched without anybody signed in:
+
+- the portal logo and the login logo (`bftd_brand` `logo_id`, `login_logo`,
+  any other `*_id`): the sign in screen, and the top of the portal;
+- the site icon (`site_icon`): the browser tab and the sign in screen;
+- the site logo (`custom_logo`, or a block theme's `site_logo`), which the
+  theme shows;
+- any file the email templates or the email footer point at
+  (`bftd_email_templates`, `bftd_email_brand`): a mail program fetches
+  without a session. The emails as shipped carry no picture (the wordmark is
+  text), so today this is empty.
+
+An upload made on the brand or sign-in settings tab, in the Customizer or in
+General settings, by somebody who may change them, is not routed at all. A
+file chosen there (or put in an email) from the private library is moved out
+of the private folder when the setting is saved; a child's file or a message
+file is never made public, and stays private. A logo that is replaced stays
+public until the next move.
+
+Nothing else was found that fetches a file by address from outside: GoHighLevel
+is sent records, not file links, and the CRM, invoices and calendars hand out
+no upload addresses.
+
+Moving what is already there (`wp bftd report-images` is the same command
+under its 1.226.10 name, and still works):
+
+```
+wp bftd private-media                 # lists what would move, what stays public, what is left and why
+wp bftd private-media --move          # moves them (--batch=50, --limit=N, --ids=1,2,3)
+wp bftd private-media --undo          # puts every moved one back, text included (--ids too)
+```
+
+  Pictures of children's work go first, exactly as 1.226.10. Then every other
+  attachment still at a public address, except the public ones above and
+  message files (`wp bftd private-attachments` moves those). An image
+  1.226.10 left because it was used for two students or outside a child's
+  records now moves as the portal's. Same steps: every file copied and checked
+  byte for byte, the attachment switched, every place its address is written
+  rewritten (every post's content and excerpt, revisions and templates
+  included, every post's meta, every setting but transients and the kept
+  histories; not the activity log, which keeps what was said at the time),
+  and only then the old files removed. The log on the attachment
+  (`_bftd_report_moved`) is the 1.226.10 one with `kind` added, so a stopped
+  run is finished by the next one and `--undo` reverses either kind. A logo
+  or icon that is private but should not be is made public again by the same
+  run. The notice counts every file and its button moves the next 20.
+
+The nginx rule above covers all of it.
 
 ### Data kept, exported and erased (1.226.7)
 
