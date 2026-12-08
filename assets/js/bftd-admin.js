@@ -4251,7 +4251,10 @@ function bftdSafeNodes( html, doc ) {
 		var here = {};
 		$( '.notice' ).not( '.inline, .bftd-update-notice' ).each( function () { here[ clean( $( this ).text() ) ] = true; } );
 		doc.querySelectorAll( '.notice' ).forEach( function ( n ) {
-			if ( 'message' === n.id || n.classList.contains( 'inline' ) || n.hidden || n.closest( 'form#post' ) ) return;
+			// Not one WordPress keeps hidden until its own script needs it
+			// (the browser backup notice), nor one this page already has.
+			if ( 'message' === n.id || n.classList.contains( 'inline' ) || n.classList.contains( 'hidden' ) || n.hidden || n.closest( 'form#post' ) ) return;
+			if ( n.id && document.getElementById( n.id ) ) return;
 			var t = clean( n.textContent );
 			if ( ! t || here[ t ] ) return;
 			here[ t ] = true;

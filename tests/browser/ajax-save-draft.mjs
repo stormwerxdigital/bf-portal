@@ -110,8 +110,15 @@ await browser.close();
 
 /* A one-time warning from the save comes across. */
 const flash = '<div class="notice notice-warning"><p><strong>Kept as a draft.</strong> There is already a draft for this student on this date.</p></div>';
-({ browser, p } = await run({ body: page({ ...after, flash }) }));
+// WordPress's own browser backup notice, kept hidden until its script needs it.
+const backup = '<div id="local-storage-notice" class="notice is-dismissible hidden"><p>The backup of this post in your browser is different.</p></div>';
+({ browser, p } = await run({ body: page({ ...after, flash: flash + backup }) }));
 check('yes' === await p.evaluate(() => window.__stayed) && 1 === await p.locator('.notice-warning:has-text("There is already a draft")').count(), 'a warning the saved page shows once is shown here too');
+check(0 === await p.locator('#local-storage-notice').count(), 'but not a notice WordPress keeps hidden');
+await browser.close();
+const named = '<div id="bftd-named" class="notice notice-info"><p>A notice with a name, already here (v1).</p></div>';
+({ browser, p } = await run({ body: page({ ...after, flash: named.replace('v1', 'v2') }) }, { ...before, flash: named }));
+check(1 === await p.locator('#bftd-named').count(), 'nor a second copy of one already on the page');
 await browser.close();
 
 /* Publish on a draft changes what the screen is: it goes to the saved page. */
