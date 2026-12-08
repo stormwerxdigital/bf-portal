@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /* Render the sample progress report exactly as BFTD_Report_View draws it, with
  * only the collaborators it reaches out to stubbed. The point is to see the
  * page: charts that draw, a diagnostic pulled in, nothing empty, nothing

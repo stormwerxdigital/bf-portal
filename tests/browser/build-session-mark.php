@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * A new session screen, cut down to what the Calendar's mark fills: the
  * student, the date, What happened, and Cancelled by and Why. The real

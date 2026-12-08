@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * The journey chart at every number of readings it will ever be asked to draw,
  * side by side, so a browser can measure it.

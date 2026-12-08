@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * The sessions screen, drawn by the real renderer, with the drawers served
  * from the real one too — a stubbed fetch standing in for admin-ajax, so the

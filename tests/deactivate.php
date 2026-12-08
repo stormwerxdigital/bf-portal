@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Turning an account off without deleting it (Karl, 1.225.0: "we need an easy
  * way to deactivate access for a user without deleting them"). Made-up

@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 $sample = BFTD_Sample::get('progress');
 $fields = $sample['fields'];
 $posts  = $sample['sessions'];

@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * The edit screen's section headings match the report's (Karl, 1.152/1.153):
  * heading font, large, heavy, a purple bar, so every part of a section is easy

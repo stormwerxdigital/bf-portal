@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /* Render the sample diagnostic twice through BFTD_Report_View, once as the
  * Kindergarten word list it holds and once as a timed passage, so timed-reading.mjs
  * can check that each draws its own report and none of the other's. */

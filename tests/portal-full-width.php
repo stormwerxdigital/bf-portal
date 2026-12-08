@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * The portal page is full width, whatever the theme (Karl, 1.156): the plugin
  * serves its own page template there, edge to edge, with wp_head, wp_body_open

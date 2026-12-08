@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Report wording from Karl's "NEW Portal Updates" document (1.214): the
  * letter names paragraph, the directionality row, the revised reversals

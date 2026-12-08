@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * The Strengths tick list on a diagnostic, drawn by the real
  * BFTD_Picks::render() from the shipped list, with the real admin script.

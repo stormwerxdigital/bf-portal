@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * The student's History box (Karl, 1.207.1): was "Contact and history", and
  * no longer shows Phone or Email. Both are still kept in step with the CRM,

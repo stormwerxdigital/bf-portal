@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Accessibility mode: whose it is, how it is switched, and the type sizes it
  * works out from the plugin's own stylesheets.

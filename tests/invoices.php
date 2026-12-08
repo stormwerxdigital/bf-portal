@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Renewal invoices (Karl, 1.219): "For regular students, without a linked
  * school, paying in advance, when they reach the end of their sessions, we

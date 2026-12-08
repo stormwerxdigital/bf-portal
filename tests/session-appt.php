@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * A session's date and time come from its Calendar appointment (Karl, 1.213):
  * "the date and time we use in our sessions actually comes from a calendar

@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * The students screen, drawn by the real renderer, so it can be looked at and
  * measured. A practice of three tutors and sixty children, which is the shape

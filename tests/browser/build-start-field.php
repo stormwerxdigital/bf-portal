@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * History's Attending from, drawn by the real BFTD_Start_Appt::render_field()
  * in a four-column grid like the History box, with the real script and

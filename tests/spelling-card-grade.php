@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * The spelling card names the word list's grade under its title (Karl,
  * 1.224.2: "is not showing the grade level of the spelling test, this is set

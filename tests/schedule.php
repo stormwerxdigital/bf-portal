@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * The lesson bank and the occurrence generator. The point of this one is the
  * distinction that is easy to get wrong: booking is not using.

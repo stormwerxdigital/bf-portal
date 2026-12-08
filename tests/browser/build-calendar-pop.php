@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * The Calendar screen, drawn by the real render(), with the real script and
  * styles, and the server answered by a stub: one draft session a manager can

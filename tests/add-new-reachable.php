@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Asserts what actually matters: after every menu callback has run, does
  * $submenu still contain "post-new.php?post_type=X" for every post type —

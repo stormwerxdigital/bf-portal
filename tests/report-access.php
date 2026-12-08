@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Who can open a report. Runs the real BFTD_Access::can_staff_view() against
  * the real role grants — no WordPress needed.

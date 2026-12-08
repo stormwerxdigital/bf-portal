@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Karl's "NEW Portal Updates" doc (1.221.0): the Kindergarten word list card,
  * the grade level read on a timed passage, the Reading grade level and

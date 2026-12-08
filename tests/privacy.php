@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * The portal privacy policy (Karl, 1.220.0, after a parent asked how student
  * data and recordings are protected): a draft page written once, a 30 day

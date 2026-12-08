@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Last Login on the Users screen (Karl, 1.223.2: "I am logged in as admin,
  * why is my last login showing months ago? I login almost every day"). It

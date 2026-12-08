@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Karl's second "new updates" doc (1.222.0): School year as years, the
  * alphabet, hearing sounds, reading level and writing wording, the alphabet

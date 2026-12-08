@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /* (editor) Render the Timed reading inputs and results previews as the tutor's
  * screen draws them, for timed-reading.mjs to drive. Built on the same stubs as
  * build-timed.php. Original note: render the sample diagnostic twice through BFTD_Report_View, once as the

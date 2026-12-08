@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Karl's doc of 2026-11-30 (1.224.0): notes under the table in writing the
  * alphabet, spelling and writing; the first name in the tick-list sentences,

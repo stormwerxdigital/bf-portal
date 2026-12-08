@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Attendance marked from the Calendar (Karl, 1.211): "in the Calendar, we also
  * need the ability to mark the attendance of each lesson as well, and that

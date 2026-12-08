@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Each staff member's Calendar colour can be set on their profile (Karl,
  * 1.209.1: "Laurels color is purple, Candace will be green", then "We need to

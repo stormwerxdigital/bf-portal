@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Two pieces of the family's session block: the folded activity description
  * with the tutor's notes under it, and the work image that opens full size.

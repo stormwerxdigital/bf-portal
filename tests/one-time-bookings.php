@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Bookings, 1.201 (Karl): a booking is a date and a time, then a choice of
  * one time or every week. Weekly is opted into per booking, a one-time

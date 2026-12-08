@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Attending to, forecast. Karl, 1.214: "when we have entered a number of
  * purchased sessions, you can forecast the last session date based on our

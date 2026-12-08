@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * The right-hand column stays in view as a long record scrolls (Karl, 1.151),
  * so Publish, Update and Preview never mean a trip back to the top. Measured

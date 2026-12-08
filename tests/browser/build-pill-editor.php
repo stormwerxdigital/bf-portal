@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Two report sections with the real admin script and WordPress's own text
  * editor (Karl, 1.224.1: "why does it say not saved yet when its published").

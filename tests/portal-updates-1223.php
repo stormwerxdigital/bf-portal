@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Karl's doc of 2026-11-28 (1.223.0): tick lists of sentences in each step's
  * notes and in the instructional plan, shown to the family only when ticked;

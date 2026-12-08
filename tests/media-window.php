@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * The media window keeps core's layout (1.157). A rule setting
  * .media-frame-content to position:relative collapsed the upload tab to a

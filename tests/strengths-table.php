@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Strengths and areas for growth on the report. Since 1.215 they come from
  * tick lists (Karl's "NEW Portal Updates" document): each column the items

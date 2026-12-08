@@ -1,2 +1,7 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Left out of the GitHub zipballs Git Updater installs (tests are command-line only).
+tests/ export-ignore
+.gitignore export-ignore
+.gitattributes export-ignore

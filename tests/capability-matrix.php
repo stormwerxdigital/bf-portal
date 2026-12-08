@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 require __DIR__ . '/wp-stubs.php';
 
 $GLOBALS['ROLES']=array(); $GLOBALS['USERS']=array(); $GLOBALS['POSTS']=array(); $GLOBALS['META']=array();

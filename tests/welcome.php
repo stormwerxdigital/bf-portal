@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * 1.204 (Karl): no notifications to families sent automatically, even
  * welcome emails; booking notifications are GoHighLevel's. Staff emails carry

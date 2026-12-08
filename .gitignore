@@ -1,3 +1,18 @@
 tests/browser/*.html
 tests/undefined/
 HANDOFF.md
+
+# Local, editor and build leftovers: never part of a release (GitHub is the only release channel).
+.idea/
+.vscode/
+Claude outputs/
+node_modules/
+*.log
+*.zip
+*.orig
+*.bak
+.env
+.env.*
+.DS_Store
+Thumbs.db
+desktop.ini

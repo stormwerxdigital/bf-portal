@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * No change tracking for telling families (Karl, 1.207.2: "we are no longer
  * tracking changes for notifications for students or reports"). Saving a

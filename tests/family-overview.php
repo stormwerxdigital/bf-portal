@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Families with more than one student (Karl, 1.158). Two or more: an overview
  * card per student (name, tutor, attendance, sessions purchased and left, last

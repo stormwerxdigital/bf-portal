@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * The two-chart card on its own, so a browser can be driven at it. Everything
  * that decides anything is the real renderer: the same BFTD_Report_View that

@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * The portal's fonts come from the plugin, not Google (Karl, 1.220.1: "why
  * google fonts" ... "yes"), so opening a page sends nobody's address to

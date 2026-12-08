@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Two real screens with accessibility mode on: the students list and the
  * family progress report, each built by its own fixture, then given the

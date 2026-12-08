@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Conflicts and availability while booking (Karl, 1.226.0: "We need the
  * portal to detect conflicts and availability in real time ... we must be

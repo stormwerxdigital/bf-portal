@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * 1.203 (Karl): bookings have a type, a tutoring session (the default) or a
  * reading assessment, and a reading assessment is not one of the sessions

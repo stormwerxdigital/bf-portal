@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Strengths and Areas for growth tick lists (Karl, 1.215, "NEW Portal
  * Updates"): "We want all the strengths and weaknesses to be shown to start,

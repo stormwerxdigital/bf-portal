@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * Skills on a progress report come from sessions and nothing else (Karl,
  * 1.208: "pull skills reached from what is entered into sessions. No longer

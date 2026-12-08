@@ -1,4 +1,5 @@
 <?php
+if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; over the web they do nothing (1.226.5).
 /*
  * The skills section on its own, with more rows than it shows, so a browser
  * can be driven at the fold. The real BFTD_Charts draws it.
