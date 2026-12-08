@@ -129,6 +129,17 @@ $GLOBALS['TRANS'] = array();
 $ev = $A::blocked_events(array(5), $mon, $d(6));
 check(2 === count($ev) && 'blocked' === $ev[0]['kind'] && 'Blocked off: Dentist' === $ev[0]['title'] && '15:30' === $ev[0]['start'] && false === $ev[0]['can_edit'], 'each blocked-off slot is shown, named, and cannot be changed from the portal');
 
+echo "\nAn all-day block (1.226.1):\n";
+$GLOBALS['TRANS'] = array();
+$GLOBALS['GHL_BLOCKS'] = array(array('id' => 'ALL', 'title' => '', 'startTime' => $d(2) . 'T22:00:00+00:00', 'endTime' => BFTD_Time::add_days($d(2), 1) . 'T22:00:00+00:00'));
+$GLOBALS['GHL_EVENTS'] = array();
+$fri = $A::check(5, 40, array('date' => $d(2), 'time' => '09:00', 'minutes' => 50, 'repeat' => 'once'));
+$sat = $A::check(5, 40, array('date' => BFTD_Time::add_days($d(2), 1), 'time' => '10:00', 'minutes' => 50, 'repeat' => 'once'));
+$kinds = function ($r) { return array_column($r['conflicts'], 2); };
+check(in_array('blocked', $kinds($fri), true) && !in_array('blocked', $kinds($sat), true), 'a block of a whole day covers the day it starts on, morning included, and not the next morning');
+$ev = $A::blocked_events(array(5), $mon, $d(6));
+check(1 === count($ev) && '00:00' === $ev[0]['start'] && '23:59' === $ev[0]['end'] && $d(2) === $ev[0]['date'], 'and shows on the calendar as all of that day');
+
 echo "\nWired in:\n";
 $sc = file_get_contents(BFTD_PATH . 'includes/class-bftd-schedule.php');
 check(3 === substr_count($sc, 'BFTD_Availability::guard('), 'a booking from the calendar, the student\'s own rows, and a move are all checked');

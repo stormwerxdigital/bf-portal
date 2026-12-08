@@ -107,7 +107,8 @@ class BFTD_Availability {
 			if ( '' !== $err ) $out['ok'] = false;
 			foreach ( (array) ( $data['events'] ?? $data['blockedSlots'] ?? array() ) as $b ) {
 				if ( empty( $b['id'] ) || ! empty( $b['deleted'] ) ) continue;
-				$out['blocked'][] = array( (int) strtotime( (string) $b['startTime'] ), (int) strtotime( (string) $b['endTime'] ), sanitize_text_field( (string) ( $b['title'] ?? '' ) ), (string) $b['id'] );
+				$span2 = self::block_span( (int) strtotime( (string) $b['startTime'] ), (int) strtotime( (string) $b['endTime'] ) );
+				$out['blocked'][] = array( $span2[0], $span2[1], sanitize_text_field( (string) ( $b['title'] ?? '' ) ), (string) $b['id'] );
 			}
 		}
 
@@ -234,6 +235,20 @@ class BFTD_Availability {
 		return $out;
 	}
 
+	/**
+	 * A blocked slot's start and end. One of a day or more is an all-day
+	 * block: GoHighLevel keeps it as twenty-four hours from a time that is
+	 * not our midnight, but shows it as the whole of the day it starts on,
+	 * and so does this (1.226.1: Candice's all-day Friday ran into Saturday
+	 * morning).
+	 */
+	public static function block_span( $s, $e ) {
+		if ( ! $s || ! $e || $e - $s < 23 * 3600 ) return array( $s, $e );
+		$day  = gmdate( 'Y-m-d', $s + 60 * BFTD_Bookings::offset_on( gmdate( 'Y-m-d', $s ) ) );
+		$from = (int) strtotime( BFTD_Bookings::iso( $day, '00:00' ) );
+		return array( $from, $from + DAY_IN_SECONDS );
+	}
+
 	/** Any conflict nobody may override? */
 	public static function hard( $r ) {
 		foreach ( $r['conflicts'] as $c ) if ( ! empty( $c[4] ) ) return true;
@@ -321,6 +336,9 @@ class BFTD_Availability {
 				$s = BFTD_Calendar_View::wall( (string) ( $b['startTime'] ?? '' ) );
 				$f = BFTD_Calendar_View::wall( (string) ( $b['endTime'] ?? '' ) );
 				if ( ! $s || $s['date'] < $from || $s['date'] > $to ) continue;
+				// All day: the whole of the day it starts on (1.226.1).
+				$len = (int) strtotime( (string) ( $b['endTime'] ?? '' ) ) - (int) strtotime( (string) ( $b['startTime'] ?? '' ) );
+				if ( $len >= 23 * 3600 ) { $s['time'] = '00:00'; $f = array( 'date' => $s['date'], 'time' => '23:59' ); }
 				$out[] = array(
 					'kind'       => 'blocked',
 					'id'         => (string) $b['id'],
