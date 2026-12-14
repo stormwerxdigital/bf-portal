@@ -315,9 +315,9 @@ class BFTD_Settings {
 			</tr>
 		</table>
 		<p class="description">
-			A rate is copied onto an entry when the session or diagnostic is published, so
-			changing one here changes what is paid from now on and never what is already
-			on a time card. Set a tutor's own rate on their user profile.
+			Saving a rate also updates time card entries that are still pending. Approved
+			and declined entries keep their amount. Set a tutor's own rate on their user
+			profile.
 		</p>
 		<?php
 	}
@@ -327,6 +327,7 @@ class BFTD_Settings {
 			if ( ! isset( $_POST[ $field ] ) ) continue;
 			update_option( $option, BFTD_Pay::cents( wp_unslash( $_POST[ $field ] ) ) );
 		}
+		BFTD_Pay::reprice_pending();
 		// Hours, in hundredths, through the same reader as money, because
 		// "2.5" and "$2.50" are the same problem: a decimal a person typed
 		// that must not be read with a float.

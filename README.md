@@ -3,7 +3,7 @@
 The parent portal and the tutor back end for bftutoring.com. Built on the
 Stormwerx Client Dashboard architecture, adapted to a tutoring practice.
 
-Version 1.227.6 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
+Version 1.227.7 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
 
 Source of truth: <https://github.com/stormwerxdigital/bf-portal>, branch `main`.
 The plugin header carries `GitHub Plugin URI` and `Primary Branch`, so Git
@@ -467,7 +467,7 @@ other person's and minus every control that decides money.
 | **Pay period** | Semi-monthly. The 1st to the 15th, the 16th to the end of the month. Twenty-four a year, which is also the figure the CRA formula asks for. |
 | **Key** | `2026-09-A` is the first half of September, and the key is the whole identity: sortable as a string, readable by a person, and unable to drift the way a stored start and end date pair can. |
 | **One session, one entry** | The entry is keyed to the session record, so rescheduling a session four times pays a tutor once. What changes is what the entry is *for*: taught, cancelled, moved. |
-| **Drafts pay nothing** | An entry is made when a record is published, never when it is saved. A draft is a tutor thinking. It is made once the whole save is over, and a pending entry comes off again if the record stops being published; a decided one stays and is flagged. |
+| **Drafts pay nothing** | An entry is made when a record is published, never when it is saved. A draft is a tutor thinking. It is made once the whole save is over, and a pending entry comes off again if the record stops being published; a decided one stays and is flagged. Saving a rate moves pending session and diagnostic entries to it. |
 | **A tutor's terms** | Session rate, diagnostic rate, employee or contractor and start date, kept on their own user record and editable only by somebody who can approve pay. A tutor able to edit their own rate is not a permission model. |
 
 February is why `BFTD_Pay_Period` is a class and not an expression written out

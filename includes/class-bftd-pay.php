@@ -418,6 +418,42 @@ class BFTD_Pay {
 		return $set > 0 ? $set : self::HOURS_SESSION;
 	}
 
+	/**
+	 * A rate has been saved: entries nobody has decided yet move to it
+	 * (Karl, 1.227.7). Approved, declined and paid entries keep their amount,
+	 * and statutory holiday entries are worked out by their own button.
+	 */
+	public static function reprice_pending( $tutor_id = 0 ) {
+		$ids = get_posts( array(
+			'post_type'      => self::ENTRY,
+			'post_status'    => 'publish',
+			'posts_per_page' => -1,
+			'fields'         => 'ids',
+			'meta_key'       => self::key( 'state' ),
+			'meta_value'     => self::PENDING,
+		) );
+
+		$n = 0;
+		foreach ( $ids as $id ) {
+			$row = self::row( $id );
+			if ( $tutor_id && $row['tutor'] !== (int) $tutor_id ) continue;
+			if ( ! $row['source'] || in_array( $row['kind'], array( self::STAT, self::STAT_EXTRA ), true ) ) continue;
+
+			$rate = self::rate_for( $row['tutor'], $row['kind'] );
+			if ( $rate === $row['rate'] && $rate === $row['amount'] ) continue;
+
+			update_post_meta( $id, self::key( 'rate' ), $rate );
+			update_post_meta( $id, self::key( 'amount' ), $rate );
+			$n++;
+		}
+
+		if ( $n ) {
+			BFTD_Audit::log( 'pay_repriced', array(
+				'summary' => $n . ' pending time card ' . ( 1 === $n ? 'entry' : 'entries' ) . ' moved to the rate just saved.',
+			) );
+		}
+		return $n;
+	}
 	/* ------------------------------------------------------------------ */
 	/* Reading the ledger                                                  */
 	/* ------------------------------------------------------------------ */

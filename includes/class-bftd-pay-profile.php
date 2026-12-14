@@ -105,8 +105,8 @@ class BFTD_Pay_Profile {
 			</tr>
 		</table>
 		<p class="description">
-			A rate is copied onto each entry when it is made, so changing one here
-			affects work from now on and never repays what is already on a time card.
+			Saving a rate also updates their entries that are still pending. Approved
+			and declined entries keep their amount.
 		</p>
 		<?php
 	}
@@ -147,5 +147,7 @@ class BFTD_Pay_Profile {
 			// checks.
 			update_user_meta( $user_id, $meta, (string) BFTD_Pay::cents( $raw ) );
 		}
+
+		BFTD_Pay::reprice_pending( $user_id );
 	}
 }

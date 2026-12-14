@@ -323,4 +323,23 @@ $prof = file_get_contents(BFTD_PATH . 'includes/class-bftd-pay-profile.php');
 check(false !== strpos($prof, 'BFTD_Roles::is_staff( $user->ID ) ) return;') && false === strpos($prof, 'is_paid_staff( $user ) ) return;'), 'the Pay panel shows on a staff profile with no terms yet (1.227.6)');
 check(false !== strpos($prof, 'Not on the payroll yet'), 'and saving it untouched does not put them on the payroll');
 
+/* ---- saving a rate moves what is still pending (1.227.7) ---- */
+$GLOBALS['UMETA'][7][BFTD_Pay::META_SESSION] = '0';
+$z = lesson(7, '2026-12-02'); BFTD_Pay::on_saved($z);
+$y = lesson(7, '2026-12-03'); BFTD_Pay::on_saved($y);
+$x = lesson(8, '2026-12-04'); BFTD_Pay::on_saved($x);
+$ez = BFTD_Pay::entry_for($z); $ey = BFTD_Pay::entry_for($y); $ex = BFTD_Pay::entry_for($x);
+BFTD_Pay::decide($ey, BFTD_Pay::APPROVED);
+$other8 = BFTD_Pay::row($ex)['amount'];
+$GLOBALS['UMETA'][7][BFTD_Pay::META_SESSION] = '5000';
+check(BFTD_Pay::reprice_pending(7) > 0, 'a saved rate reaches entries still pending');
+is(BFTD_Pay::row($ez)['amount'], 5000, 'the $0.00 one takes the new rate');
+is(BFTD_Pay::row($ez)['rate'], 5000, 'and says so');
+is(BFTD_Pay::row($ey)['amount'], 0, 'an approved one keeps its amount');
+is(BFTD_Pay::row($ex)['amount'], $other8, 'another tutor\'s is left alone');
+is(BFTD_Pay::reprice_pending(7), 0, 'and saving the same rate again changes nothing');
+foreach (array('includes/class-bftd-settings.php' => 'BFTD_Pay::reprice_pending();', 'includes/class-bftd-pay-profile.php' => 'BFTD_Pay::reprice_pending( $user_id );') as $file => $call) {
+  check(false !== strpos(file_get_contents(BFTD_PATH . $file), $call), 'saving a rate in ' . basename($file) . ' does it');
+}
+
 exit($fail ? 1 : 0);
