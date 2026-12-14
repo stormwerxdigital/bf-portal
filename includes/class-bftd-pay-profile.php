@@ -46,9 +46,12 @@ class BFTD_Pay_Profile {
 
 	public static function panel( $user ) {
 		if ( ! BFTD_Pay::can_approve() ) return;
-		if ( ! self::is_paid_staff( $user ) ) return;
+		// Any staff member, or nobody new could ever be put on the payroll
+		// (1.227.6).
+		if ( ! BFTD_Roles::is_staff( $user->ID ) ) return;
 
-		$kind   = BFTD_Pay::employment( $user->ID );
+		$paid   = self::is_paid_staff( $user );
+		$kind   = $paid ? BFTD_Pay::employment( $user->ID ) : '';
 		$began  = BFTD_Stat_Pay::started( $user->ID );
 		$session = get_user_meta( $user->ID, BFTD_Pay::META_SESSION, true );
 		$diag   = get_user_meta( $user->ID, BFTD_Pay::META_DIAGNOSIS, true );
@@ -59,6 +62,7 @@ class BFTD_Pay_Profile {
 				<th><label for="bftd_pay_kind">Engaged as</label></th>
 				<td>
 					<select name="bftd_pay_kind" id="bftd_pay_kind">
+						<?php if ( ! $paid ) : ?><option value="" selected>Not on the payroll yet</option><?php endif; ?>
 						<?php foreach ( BFTD_Pay::employments() as $k => $label ) : ?>
 							<option value="<?php echo esc_attr( $k ); ?>" <?php selected( $kind, $k ); ?>><?php echo esc_html( $label ); ?></option>
 						<?php endforeach; ?>

@@ -59,6 +59,7 @@ function wp_insert_post($a, $wp_error = false) {
   $GLOBALS['POSTS'][$id]->ID = $id;
   return $id;
 }
+function wp_delete_post($id, $force = false) { unset($GLOBALS['POSTS'][(int) $id], $GLOBALS['META'][(int) $id]); return true; }
 function wp_update_post($a) {
   $id = (int) $a['ID'];
   foreach ($a as $k => $v) { if ('ID' !== $k) $GLOBALS['POSTS'][$id]->$k = $v; }
@@ -268,40 +269,58 @@ is(count(BFTD_Pay::entries_in('2026-09-A', 7)), 2, 'and the other gives the othe
 
 /* ---- DRAFTS PAY NOBODY ----
  *
- * The rule this whole feature stands on, and the one a plausible
- * implementation gets wrong: hooked on save_post rather than on the
- * transition, every keystroke a tutor saves into a draft would be a lesson's
- * pay. So the transition itself is driven here, with the statuses WordPress
- * actually passes it. */
+ * Driven through on_saved, which runs once a save is over: after the fields
+ * are written and after any check has sent the record back to draft. */
 $d = lesson(7, '2026-11-04');
 $GLOBALS['POSTS'][$d]->post_status = 'draft';
 
-BFTD_Pay::on_transition('draft', 'auto-draft', get_post($d));
-is(count(BFTD_Pay::entries_in('2026-11-A')), 0, 'saving a new draft pays nobody');
-
-BFTD_Pay::on_transition('draft', 'draft', get_post($d));
-is(count(BFTD_Pay::entries_in('2026-11-A')), 0, 'and saving it again pays nobody');
-
-BFTD_Pay::on_transition('pending', 'draft', get_post($d));
-is(count(BFTD_Pay::entries_in('2026-11-A')), 0, 'submitting it for review pays nobody');
+BFTD_Pay::on_saved($d);
+is(count(BFTD_Pay::entries_in('2026-11-A')), 0, 'saving a draft pays nobody');
 
 $GLOBALS['POSTS'][$d]->post_status = 'publish';
-BFTD_Pay::on_transition('publish', 'draft', get_post($d));
+BFTD_Pay::on_saved($d);
 is(count(BFTD_Pay::entries_in('2026-11-A')), 1, 'publishing it is what pays');
+BFTD_Pay::on_saved($d);
+is(count(BFTD_Pay::entries_in('2026-11-A')), 1, 'and saving it again does not pay twice');
 
-BFTD_Pay::on_transition('publish', 'publish', get_post($d));
-is(count(BFTD_Pay::entries_in('2026-11-A')), 1, 'and publishing it again does not pay twice');
-
-/* Unpublished and published again. The lesson happened once. */
+/* A publish a check sent back, or a session taken down. */
 $GLOBALS['POSTS'][$d]->post_status = 'draft';
-BFTD_Pay::on_transition('draft', 'publish', get_post($d));
+BFTD_Pay::on_saved($d);
+is(count(BFTD_Pay::entries_in('2026-11-A')), 0, 'back at draft, its undecided entry comes off (1.227.6)');
+check(in_array('pay_entry_withdrawn', $GLOBALS['LOG'], true), 'and the history says so');
+
 $GLOBALS['POSTS'][$d]->post_status = 'publish';
-BFTD_Pay::on_transition('publish', 'draft', get_post($d));
-is(count(BFTD_Pay::entries_in('2026-11-A')), 1, 'taken down and put back up, it is still one entry');
+BFTD_Pay::on_saved($d);
+$GLOBALS['POSTS'][$d]->post_status = 'trash';
+BFTD_Pay::on_saved($d);
+is(count(BFTD_Pay::entries_in('2026-11-A')), 0, 'trashed, the same');
+
+$GLOBALS['POSTS'][$d]->post_status = 'publish';
+BFTD_Pay::on_saved($d);
+BFTD_Pay::on_delete($d);
+is(count(BFTD_Pay::entries_in('2026-11-A')), 0, 'and deleted for good');
+
+/* A decided entry is money somebody answered for: it stays and says so. */
+BFTD_Pay::on_saved($d);
+$kept = BFTD_Pay::entry_for($d);
+BFTD_Pay::decide($kept, BFTD_Pay::APPROVED);
+$GLOBALS['POSTS'][$d]->post_status = 'draft';
+BFTD_Pay::on_saved($d);
+is(count(BFTD_Pay::entries_in('2026-11-A')), 1, 'an approved entry stays when its session is unpublished');
+check('' !== BFTD_Pay::row($kept)['changed'], 'and says the record changed');
 
 /* Nothing else on the site reaches the ledger. */
 $other = wp_insert_post(array('post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'A blog post'));
-BFTD_Pay::on_transition('publish', 'draft', get_post($other));
-is(count(BFTD_Pay::entries_in('2026-11-A')), 1, 'publishing something that is not a lesson pays nobody');
+BFTD_Pay::on_saved($other);
+is(count(BFTD_Pay::entries_in('2026-11-A')), 1, 'publishing something that is not a session pays nobody');
+
+/* The hook: after the whole save, never on the transition (fields are not written yet). */
+$src = file_get_contents(BFTD_PATH . 'includes/class-bftd-pay.php');
+check(false !== strpos($src, "add_action( 'wp_after_insert_post'") && false === strpos($src, "add_action( 'transition_post_status'"), 'pay is recorded once the fields are saved (1.227.6)');
+
+/* Anybody on staff can be given terms; nobody is on the payroll until they are. */
+$prof = file_get_contents(BFTD_PATH . 'includes/class-bftd-pay-profile.php');
+check(false !== strpos($prof, 'BFTD_Roles::is_staff( $user->ID ) ) return;') && false === strpos($prof, 'is_paid_staff( $user ) ) return;'), 'the Pay panel shows on a staff profile with no terms yet (1.227.6)');
+check(false !== strpos($prof, 'Not on the payroll yet'), 'and saving it untouched does not put them on the payroll');
 
 exit($fail ? 1 : 0);

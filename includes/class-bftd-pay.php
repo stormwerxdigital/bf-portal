@@ -86,11 +86,13 @@ class BFTD_Pay {
 	public static function init() {
 		add_action( 'init', array( __CLASS__, 'register' ) );
 
-		// On the transition, not on save_post. The difference is the whole
-		// rule: transition_post_status can tell publishing from saving, and
-		// save_post cannot, so a ledger built on save_post pays a tutor
-		// every time they touch a draft.
-		add_action( 'transition_post_status', array( __CLASS__, 'on_transition' ), 20, 3 );
+		// Once the whole save is over, not on the status transition. The
+		// transition fires before the screen's fields are written, so a new
+		// session published straight away paid nobody and an edited draft was
+		// recorded as it was before the edit (1.227.6). By this point the
+		// fields are saved and any check that holds it at draft has run.
+		add_action( 'wp_after_insert_post', array( __CLASS__, 'on_saved' ), 20, 1 );
+		add_action( 'before_delete_post', array( __CLASS__, 'on_delete' ) );
 	}
 
 	public static function register() {
@@ -184,12 +186,50 @@ class BFTD_Pay {
 	/* Making an entry                                                     */
 	/* ------------------------------------------------------------------ */
 
-	public static function on_transition( $new, $old, $post ) {
-		if ( 'publish' !== $new ) return;
-		if ( ! $post || wp_is_post_revision( $post->ID ) ) return;
-		if ( ! in_array( $post->post_type, array( BFTD_CPT::SESSION, BFTD_CPT::ASSESSMENT ), true ) ) return;
+	/**
+	 * A record has finished saving. Published goes to the time card; anything
+	 * else (a draft, one a check sent back, one in the trash) takes its
+	 * undecided entry off again. The status is read fresh, because the same
+	 * save may have changed it.
+	 */
+	public static function on_saved( $post_id ) {
+		$post = self::payable( $post_id );
+		if ( ! $post ) return;
 
-		self::record( $post );
+		if ( 'publish' === $post->post_status ) self::record( $post );
+		else self::withdraw( $post->ID );
+	}
+
+	public static function on_delete( $post_id ) {
+		if ( self::payable( $post_id ) ) self::withdraw( $post_id );
+	}
+
+	private static function payable( $post_id ) {
+		$post = get_post( (int) $post_id );
+		if ( ! $post || wp_is_post_revision( $post->ID ) ) return null;
+		return in_array( $post->post_type, array( BFTD_CPT::SESSION, BFTD_CPT::ASSESSMENT ), true ) ? $post : null;
+	}
+
+	/**
+	 * Take a record's entry off the time card. Only a pending one: an entry
+	 * somebody has decided stays, and says the record changed.
+	 */
+	public static function withdraw( $source_id ) {
+		$entry = self::entry_for( $source_id );
+		if ( ! $entry ) return false;
+
+		if ( self::PENDING !== self::state( $entry ) ) {
+			update_post_meta( $entry, self::key( 'changed' ), BFTD_Time::mysql() );
+			return false;
+		}
+
+		$title = get_the_title( $entry );
+		wp_delete_post( $entry, true );
+		BFTD_Audit::log( 'pay_entry_withdrawn', array(
+			'post_id' => (int) $source_id,
+			'summary' => $title . ' came off the time card: the record is no longer published.',
+		) );
+		return true;
 	}
 
 	/**
