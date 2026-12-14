@@ -49,6 +49,7 @@ class BFTD_Settings {
 			'route'   => 'Where messages go',
 			'reports' => 'Report wording',
 			'pay'     => 'Pay rates',
+			'payroll' => 'Payroll',
 			'crm'     => 'CRM connection',
 			'link'    => 'Link students',
 			'family'  => 'Caregivers and tutors',
@@ -259,6 +260,7 @@ class BFTD_Settings {
 			case 'route':  self::save_route();  break;
 			case 'reports': if ( ! self::save_reports() ) return; break;
 			case 'pay':    self::save_pay();    break;
+			case 'payroll': BFTD_Payroll_Rates::save(); break;
 		}
 
 		add_settings_error( 'bftd_settings', 'saved', 'Saved.', 'updated' );
@@ -606,6 +608,7 @@ class BFTD_Settings {
 					case 'route':  self::tab_route();  break;
 					case 'reports': self::tab_reports(); break;
 					case 'pay':    self::tab_pay();    break;
+					case 'payroll': BFTD_Payroll_Rates::tab(); break;
 					default:       self::tab_brand();
 				}
 				?>

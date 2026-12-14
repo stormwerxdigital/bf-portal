@@ -1837,3 +1837,16 @@ html.bftd-calv-modal{overflow:hidden}
 .bftd-inv-total strong{display:block;font-size:16px;padding:4px 0}
 .bftd-inv-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .bftd-inv-settings label{display:inline-block;min-width:90px;font-weight:600}
+
+/* Payroll (1.228.0) */
+.bftd-pr-pick{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:12px 0}
+.bftd-pr-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:14px 0}
+.bftd-pr-cards>div{background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:14px 16px}
+.bftd-pr-cards span,.bftd-pr-cards small{display:block;color:#50575e}
+.bftd-pr-cards b{display:block;font-size:24px;margin:4px 0}
+.bftd-pr-scroll{overflow-x:auto}
+.bftd-pr-t{margin:8px 0 14px;max-width:1200px}
+.bftd-pr-t td,.bftd-pr-t th{white-space:nowrap}
+.bftd-pr-total td{font-weight:600}
+.bftd-pr-stub{max-width:720px}
+@media print{#adminmenumain,#wpadminbar,#wpfooter,.notice,.bftd-pr-noprint{display:none!important}#wpcontent{margin-left:0!important}}

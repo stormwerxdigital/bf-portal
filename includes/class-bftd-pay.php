@@ -51,6 +51,8 @@ class BFTD_Pay {
 	/* A statutory holiday, and the extra owed for having worked one. */
 	const STAT        = 'stat';
 	const STAT_EXTRA  = 'stat_extra';
+	/* Extra pay or a correction, added by somebody who approves pay (1.228.0). */
+	const ADJUSTMENT  = 'adjustment';
 
 	/* Where an entry is up to. */
 	const PENDING  = 'pending';
@@ -399,6 +401,7 @@ class BFTD_Pay {
 			self::RESCHEDULED => 'Rescheduled session',
 			self::STAT        => 'Statutory holiday',
 			self::STAT_EXTRA  => 'Worked a statutory holiday',
+			self::ADJUSTMENT  => 'Extra pay or correction',
 		);
 		return isset( $all[ $kind ] ) ? $all[ $kind ] : 'Session';
 	}

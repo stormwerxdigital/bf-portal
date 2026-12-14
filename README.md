@@ -3,7 +3,7 @@
 The parent portal and the tutor back end for bftutoring.com. Built on the
 Stormwerx Client Dashboard architecture, adapted to a tutoring practice.
 
-Version 1.227.7 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
+Version 1.228.0 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
 
 Source of truth: <https://github.com/stormwerxdigital/bf-portal>, branch `main`.
 The plugin header carries `GitHub Plugin URI` and `Primary Branch`, so Git
@@ -474,6 +474,25 @@ February is why `BFTD_Pay_Period` is a class and not an expression written out
 in six places. A period that ends on "the 30th" is wrong twice a year, and
 wrong by a day every leap year.
 
+## Payroll
+
+**Brilliant Futures → Payroll** (1.228.0). For each pay period it works out,
+from the approved time card entries, what each person is paid, what comes off
+it and what it costs the practice.
+
+| | |
+|---|---|
+| **Deductions** | CPP, CPP2, EI, federal and British Columbia income tax, by the CRA's T4127 formulas (Option 1, 24 pay periods). |
+| **Vacation pay** | Paid each period to employees: 4%, 6% from the fifth anniversary of the start date. |
+| **Employer share** | CPP and CPP2 matched, EI at 1.4 times, WorkSafeBC at the rate entered in Settings. |
+| **Contractors** | Paid the gross. No deductions, no employer share. |
+| **Running total** | Ready to pay, everything still waiting, year to date, and what is owed to the CRA and by when. Worked out on every load. |
+| **Finalize** | Makes pay stubs and marks the entries paid. A second run in a period works the whole period out again and pays the difference. Only the last run can be undone. |
+| **Settings, Payroll** | Every tax and contribution figure, dated by the first pay date it applies to, so a new year is added beside the old. |
+
+It does not move money, send anything to the CRA, or file a T4 or record of
+employment. The CRA is the authority, not this plugin.
+
 ## Statutory holiday pay
 
 Employees only. It is an entitlement under the Employment Standards Act and the
@@ -503,8 +522,7 @@ approver, like everything else.
 
 **This is not tax or payroll advice, and the Act is the authority rather than
 this file.** What the code does is apply one reading of it consistently and show
-the numbers it used. Deductions are not calculated anywhere yet; see *Still to
-build*.
+the numbers it used. Deductions are worked out by the pay run; see *Payroll*.
 
 ## Accessibility mode
 
@@ -1123,13 +1141,8 @@ when something actually needs it, not before.
 
 In roughly the order the practice will want it.
 
-1. **The pay run.** CRA deduction tables by year (CPP, CPP2, EI, federal and
-   BC tax) maintained in Settings, gross to net per tutor per period, 4%
-   vacation pay paid out each period for employees, locking a period, pay
-   statements, and a register for the accountant. In-plugin deductions were
-   chosen deliberately; the standing caution is that nothing in here is payroll
-   advice and the first real run should be checked against the CRA calculator
-   line by line before anybody is paid from it.
+1. **Year end filing.** T4 slips and records of employment are not produced;
+   the Payroll screen gives the T4 box figures and a CSV.
 2. **Per-tutor performance statistics.** Sessions delivered, cancellation and
    reschedule rates, write-up timeliness. The other half of what was meant by
    "stats" when statutory holiday pay was asked for first.

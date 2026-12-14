@@ -42,7 +42,7 @@ function bftd_uninstall_site() {
 	if ( ! get_option( 'bftd_delete_data_on_uninstall' ) ) return;
 
 	// Records, with their meta and anything attached to them.
-	$types = array( 'bftd_student', 'bftd_assessment', 'bftd_progress', 'bftd_session', 'bftd_resource', 'bftd_pay_entry', 'bftd_skill', 'bftd_activity' );
+	$types = array( 'bftd_student', 'bftd_assessment', 'bftd_progress', 'bftd_session', 'bftd_resource', 'bftd_pay_entry', 'bftd_pay_stub', 'bftd_skill', 'bftd_activity' );
 	foreach ( $types as $type ) {
 		do {
 			$ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type = %s LIMIT 200", $type ) );

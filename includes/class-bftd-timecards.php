@@ -607,6 +607,9 @@ class BFTD_Timecards {
 				<?php if ( $flag ) : ?>
 					<span class="bftd-tc-flag">needs a decision</span>
 				<?php endif; ?>
+				<?php if ( BFTD_Pay::ADJUSTMENT === $r['kind'] && $r['note'] ) : ?>
+					<span class="description"><?php echo esc_html( $r['note'] ); ?></span>
+				<?php endif; ?>
 				<?php if ( $r['changed'] ) : ?>
 					<span class="bftd-tc-flag">the record changed after this was decided</span>
 				<?php endif; ?>

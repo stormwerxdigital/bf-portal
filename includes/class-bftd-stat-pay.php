@@ -146,7 +146,8 @@ class BFTD_Stat_Pay {
 			// wages, which is what the Act says and is also why two holidays
 			// close together do not each come out lower than the last.
 			$wages += $row['amount'];
-			$days[ $row['on'] ] = true;
+			// A correction is money, not a day worked.
+			if ( BFTD_Pay::ADJUSTMENT !== $row['kind'] ) $days[ $row['on'] ] = true;
 		}
 
 		return array( 'wages' => $wages, 'days' => array_keys( $days ), 'undecided' => $open );
