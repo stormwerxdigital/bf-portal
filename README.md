@@ -3,7 +3,7 @@
 The parent portal and the tutor back end for bftutoring.com. Built on the
 Stormwerx Client Dashboard architecture, adapted to a tutoring practice.
 
-Version 1.229.0 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
+Version 1.229.1 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
 
 Source of truth: <https://github.com/stormwerxdigital/bf-portal>, branch `main`.
 The plugin header carries `GitHub Plugin URI` and `Primary Branch`, so Git
@@ -706,7 +706,7 @@ Every edit is kept: who changed it, when, and the before and after, under
 Emails → Edit history and in the activity log.
 
 **Send rules**: each email is set to *send automatically*, *hold for a tutor
-to review and send*, or *never*. On top of that, per-email conditions:
+to review and send*, or *never*. Everything starts as *never*, except the welcome email (*hold for review*, sent by hand). On top of that, per-email conditions:
 
 - only if they have not already read it in the portal
 - only the first time, never on a later edit

@@ -235,12 +235,13 @@ class BFTD_Emails {
 		);
 	}
 
+	// Nothing is sent unless somebody turns it on (Karl, 1.229.1): only account emails and GoHighLevel's booking notifications go out. The welcome email is sent by hand.
 	public static function default_rules() {
 		$out = array();
 		foreach ( self::templates() as $key => $cfg ) {
 			$out[ $key ] = array(
-				'mode'       => empty( $cfg['auto'] ) ? 'review' : 'always',
-				'conditions' => isset( $cfg['conditions'] ) ? array_slice( (array) $cfg['conditions'], 0, 1 ) : array(),
+				'mode'       => 'client_welcome' === $key ? 'review' : 'never',
+				'conditions' => array(),
 			);
 		}
 		return $out;

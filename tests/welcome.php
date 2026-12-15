@@ -65,7 +65,23 @@ $GLOBALS['MAILS'] = array();
 check(false === BFTD_Emails::send('client_welcome', 'mum@example.test', array()) && array() === $GLOBALS['MAILS'], 'even the welcome, set to send automatically');
 check(false !== strpos(end($GLOBALS['AUDIT']), 'Families are only emailed when somebody sends it by hand'), 'and the history says why it was held');
 check(true === BFTD_Emails::may_send('client_welcome', array('to' => 'mum@example.test', 'reviewed' => true)), 'a send somebody clicked still goes');
+$GLOBALS['OPT'][BFTD_Emails::OPTION_RULES] = array('staff_assigned' => array('mode' => 'always', 'conditions' => array()), 'staff_new_message' => array('mode' => 'always', 'conditions' => array('digest_daily')));
 check(true === BFTD_Emails::may_send('staff_assigned', array('to' => 'laurel@example.test')) && true === BFTD_Emails::may_send('staff_new_message', array('to' => 'laurel@example.test', 'in_digest' => true)), 'staff emails carry on as before (Karl: families only)');
+$GLOBALS['OPT'][BFTD_Emails::OPTION_RULES] = array();
+
+/* ---- default rules (1.229.1): nothing is on until somebody turns it on ---- */
+$defs = BFTD_Emails::default_rules();
+$modes_ok = true; $conds_ok = true;
+foreach ($defs as $key => $d) {
+  if (('client_welcome' === $key ? 'review' : 'never') !== $d['mode']) $modes_ok = false;
+  if (array() !== $d['conditions']) $conds_ok = false;
+}
+check($modes_ok && count($defs) === count(BFTD_Emails::templates()), 'every email defaults to never, except the welcome, which defaults to review');
+check($conds_ok, 'and no condition is ticked to start with');
+$GLOBALS['OPT'][BFTD_Emails::OPTION_RULES] = array('staff_assigned' => array('mode' => 'always'));
+check('always' === BFTD_Emails::rules()['staff_assigned']['mode'] && 'never' === BFTD_Emails::rules()['staff_new_message']['mode'], 'a saved rule of always still overrides the default');
+$GLOBALS['OPT'][BFTD_Emails::OPTION_RULES] = array();
+check('This email is switched off.' === BFTD_Emails::may_send('staff_assigned', array('to' => 'laurel@example.test')), 'a staff email is switched off by default, and says so');
 
 /* ---- sending the welcome by hand ---- */
 $GLOBALS['STAFF_ME'] = true; $GLOBALS['CAN']['edit_user'] = true;
