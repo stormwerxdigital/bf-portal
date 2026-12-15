@@ -316,7 +316,7 @@
 .bftd-log-diff dd{margin:3px 0 0;display:flex;gap:9px;flex-wrap:wrap;align-items:baseline;font-size:12.5px}
 .bftd-log-diff .was,.bftd-hist .was{color:var(--bftd-muted);text-decoration:line-through;text-decoration-color:var(--bftd-line)}
 .bftd-log-diff .now,.bftd-hist .now{color:var(--bftd-ink)}
-.bftd-log-diff .arrow,.bftd-hist .arrow{color:var(--bftd-purple-mid)}
+.bftd-log-diff .arrow,.bftd-hist .arrow{color:var(--bftd-purple-mid);margin:0 .4em}
 .bftd-hist{display:flex;gap:9px;flex-wrap:wrap;align-items:baseline;padding:5px 0;font-size:12.5px}
 .bftd-hist b{font-size:12px;color:var(--bftd-ink)}
 

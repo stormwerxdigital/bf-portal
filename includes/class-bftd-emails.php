@@ -932,7 +932,7 @@ HTML;
 			foreach ( $entries as $e ) {
 				echo '<tr><td>' . esc_html( mysql2date( $fmt, $e['at'] ) ) . '</td><td>' . esc_html( $e['by'] ) . '</td><td>';
 				foreach ( (array) $e['changes'] as $c ) {
-					echo '<div class="bftd-hist"><b>' . esc_html( $c['label'] ) . '</b><span class="was">' . esc_html( $c['from'] ) . '</span><span class="arrow" aria-hidden="true">&rarr;</span><span class="now">' . esc_html( $c['to'] ) . '</span></div>';
+					echo '<div class="bftd-hist"><b>' . esc_html( $c['label'] ) . '</b><span class="was">' . esc_html( $c['from'] ) . '</span><span class="arrow">to</span><span class="now">' . esc_html( $c['to'] ) . '</span></div>';
 				}
 				echo '</td></tr>';
 			}

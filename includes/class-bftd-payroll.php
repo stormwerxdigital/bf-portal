@@ -596,7 +596,7 @@ class BFTD_Payroll {
 		foreach ( $r['stubs'] as $s ) $rows[] = array( 'name' => $s['name'] . ( $s['contractor'] ? ' (contractor)' : '' ), 'figures' => $s, 'stub' => $s['id'] );
 		?>
 		<div class="wrap bftd-wrap bftd-pr">
-			<p class="bftd-pr-noprint"><a href="<?php echo esc_url( self::url( array() ) ); ?>">&larr; Back</a>
+			<p class="bftd-pr-noprint"><a href="<?php echo esc_url( self::url( array() ) ); ?>">Back</a>
 				<button class="button" onclick="window.print()">Print or save as PDF</button></p>
 			<h1>Pay run, <?php echo esc_html( BFTD_Time::day( $r['pay_date'], 'j F Y' ) ); ?></h1>
 			<p>Period <?php echo esc_html( BFTD_Pay_Period::label( $r['period'] ) ); ?>. Finalized <?php echo esc_html( substr( $r['run'], 0, 16 ) ); ?>.
@@ -648,7 +648,7 @@ class BFTD_Payroll {
 		};
 		?>
 		<div class="wrap bftd-wrap bftd-pr bftd-pr-stub">
-			<p class="bftd-pr-noprint"><a href="<?php echo esc_url( self::url( array() ) ); ?>">&larr; Back</a>
+			<p class="bftd-pr-noprint"><a href="<?php echo esc_url( self::url( array() ) ); ?>">Back</a>
 				<button class="button" onclick="window.print()">Print or save as PDF</button></p>
 			<h1>Pay statement</h1>
 			<p><strong><?php echo esc_html( $b['name'] ); ?></strong><br><?php echo esc_html( $b['address'] ); ?></p>

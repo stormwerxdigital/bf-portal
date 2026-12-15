@@ -393,7 +393,7 @@ class BFTD_Audit {
 				$to    = isset( $c['to'] ) ? $c['to'] : '';
 				$html .= '<dt>' . esc_html( $label ) . '</dt><dd>';
 				$html .= '<span class="was">' . ( '' === $from ? '<em>empty</em>' : esc_html( $from ) ) . '</span>';
-				$html .= '<span class="arrow" aria-hidden="true">&rarr;</span>';
+				$html .= '<span class="arrow">to</span>';
 				$html .= '<span class="now">' . ( '' === $to ? '<em>empty</em>' : esc_html( $to ) ) . '</span>';
 				$html .= '</dd>';
 			}

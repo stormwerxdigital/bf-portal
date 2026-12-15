@@ -371,9 +371,9 @@
 		}
 		h += '</div>';
 		// Its session, or recording one already linked to this appointment (1.213).
-		var foot = ( e.session_url ? '<a class="bftd-calv-pop-open" href="' + esc( e.session_url ) + '">Open the session &rarr;</a>' : '' )
-			+ ( e.record_url ? '<a class="bftd-calv-pop-open" href="' + esc( e.record_url ) + '">Record the session &rarr;</a>' : '' )
-			+ ( e.url ? '<a class="bftd-calv-pop-open" href="' + esc( e.url ) + '">Open ' + esc( e.student ) + ' &rarr;</a>' : '' );
+		var foot = ( e.session_url ? '<a class="bftd-calv-pop-open" href="' + esc( e.session_url ) + '">Open the session</a>' : '' )
+			+ ( e.record_url ? '<a class="bftd-calv-pop-open" href="' + esc( e.record_url ) + '">Record the session</a>' : '' )
+			+ ( e.url ? '<a class="bftd-calv-pop-open" href="' + esc( e.url ) + '">Open ' + esc( e.student ) + '</a>' : '' );
 		if ( foot ) h += '<div class="bftd-calv-pop-foot">' + foot + '</div>';
 		pop.innerHTML = h;
 		// Its colour says what it is, the same as the booking that was tapped.

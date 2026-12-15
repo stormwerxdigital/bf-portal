@@ -586,7 +586,7 @@ class BFTD_Settings {
 				<?php foreach ( $tabs as $key => $label ) : ?>
 					<a class="nav-tab <?php echo $tab === $key ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', $key, $base ) ); ?>"><?php echo esc_html( $label ); ?></a>
 				<?php endforeach; ?>
-				<a class="nav-tab" href="<?php echo esc_url( admin_url( 'admin.php?page=' . BFTD_Emails::PAGE_SLUG ) ); ?>">Emails &rarr;</a>
+				<a class="nav-tab" href="<?php echo esc_url( admin_url( 'admin.php?page=' . BFTD_Emails::PAGE_SLUG ) ); ?>">Emails</a>
 			</h2>
 
 			<?php if ( 'people' === $tab ) : self::render_people(); return; endif; ?>
