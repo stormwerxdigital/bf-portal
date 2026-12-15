@@ -3,7 +3,7 @@
 The parent portal and the tutor back end for bftutoring.com. Built on the
 Stormwerx Client Dashboard architecture, adapted to a tutoring practice.
 
-Version 1.228.0 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
+Version 1.228.1 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
 
 Source of truth: <https://github.com/stormwerxdigital/bf-portal>, branch `main`.
 The plugin header carries `GitHub Plugin URI` and `Primary Branch`, so Git
@@ -484,7 +484,8 @@ it and what it costs the practice.
 |---|---|
 | **Deductions** | CPP, CPP2, EI, federal and British Columbia income tax, by the CRA's T4127 formulas (Option 1, 24 pay periods). |
 | **Vacation pay** | Paid each period to employees: 4%, 6% from the fifth anniversary of the start date. |
-| **Employer share** | CPP and CPP2 matched, EI at 1.4 times, WorkSafeBC at the rate entered in Settings. |
+| **Employer share** | CPP and CPP2 matched, EI at 1.4 times, WorkSafeBC at the rate in Settings (Supplementary Education 765009: $0.28 per $100 in 2026, $0.26 in 2027). |
+| **Vacation pay** | Taxed with the pay it comes with, as the CRA's calculator does with its Vacation pay box. Federal and provincial tax are each rounded to the cent. |
 | **Contractors** | Paid the gross. No deductions, no employer share. |
 | **Running total** | Ready to pay, everything still waiting, year to date, and what is owed to the CRA and by when. Worked out on every load. |
 | **Finalize** | Makes pay stubs and marks the entries paid. A second run in a period works the whole period out again and pays the difference. Only the last run can be undone. |

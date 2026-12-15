@@ -29,7 +29,8 @@ class BFTD_Payroll_Rates {
 				'bpaf_max' => 16452, 'bpaf_min' => 14829, 'bpaf_from' => 181440, 'bpaf_to' => 258482, 'cea' => 1501,
 				'bc' => array( array( 0, 0.0614, 0 ), array( 50363, 0.077, 786 ), array( 100728, 0.105, 3606 ), array( 115648, 0.1229, 5676 ), array( 140430, 0.147, 9061 ), array( 190405, 0.168, 13059 ), array( 265545, 0.205, 22884 ) ),
 				'bc_bpa' => 13216, 'bc_reduction' => 805, 'bc_reduction_from' => 25570, 'bc_reduction_to' => 44952, 'bc_reduction_rate' => 0.0356,
-				'wcb_rate' => 0, 'wcb_max' => 127500,
+				// WorkSafeBC Supplementary Education (765009) base rates, per $100.
+				'wcb_rate' => 0.28, 'wcb_max' => 127500,
 			),
 			// 2027: T4127, 124th edition, effective 1 January 2027.
 			'2027-01-01' => array(
@@ -41,7 +42,7 @@ class BFTD_Payroll_Rates {
 				'bpaf_max' => 16879, 'bpaf_min' => 15214, 'bpaf_from' => 186157, 'bpaf_to' => 265203, 'cea' => 1540,
 				'bc' => array( array( 0, 0.056, 0 ), array( 50363, 0.077, 1058 ), array( 100728, 0.105, 3878 ), array( 115648, 0.1229, 5948 ), array( 140430, 0.147, 9332 ), array( 190405, 0.168, 13331 ), array( 265545, 0.205, 23156 ) ),
 				'bc_bpa' => 13216, 'bc_reduction' => 690, 'bc_reduction_from' => 25570, 'bc_reduction_to' => 44952, 'bc_reduction_rate' => 0.0356,
-				'wcb_rate' => 0, 'wcb_max' => 130800,
+				'wcb_rate' => 0.26, 'wcb_max' => 130800,
 			),
 		);
 	}
@@ -140,7 +141,7 @@ class BFTD_Payroll_Rates {
 				'bc_reduction_rate' => array( 'By this much of income above it', 'rate' ),
 			),
 			'WorkSafeBC' => array(
-				'wcb_rate' => array( 'Premium per $100 of pay (from your WorkSafeBC rate letter)', 'number' ),
+				'wcb_rate' => array( 'Premium per $100 of pay (Supplementary Education 765009; your rate letter may differ)', 'number' ),
 				'wcb_max'  => array( 'Maximum assessable earnings per person', 'money' ),
 			),
 		);

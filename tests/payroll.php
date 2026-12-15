@@ -127,12 +127,20 @@ $cra = array(
   array('2026-12-15', 500000, 72886, 32635, 28882, 8150, 357447),
   array('2027-01-15', 130000, 6228, 1624, 6636, 2132, 113380),
   array('2027-01-15', 260000, 23561, 11447, 14111, 4264, 206617),
+  array('2027-01-15', 135200, 6902, 2077, 6935, 2217, 117069),
+  array('2027-01-15', 112840, 4003, 129, 5650, 1851, 101207),
 );
 foreach ($cra as $c) {
   $r = BFTD_Payroll_Calc::compute(BFTD_Payroll_Rates::for_date($c[0]), array('gross' => $c[1]));
   is(array($r['fed'], $r['prov'], $r['cpp'], $r['ei'], $r['net']), array($c[2], $c[3], $c[4], $c[5], $c[6]),
     'matches the CRA calculator: $' . ($c[1] / 100) . ' paid ' . $c[0]);
 }
+
+/* Vacation pay paid with every pay: the CRA calculator's Vacation pay box gives the same as one total (1.228.1). */
+$v = BFTD_Payroll_Calc::compute(BFTD_Payroll_Rates::for_date('2027-01-15'), array('gross' => 130000, 'vacation_pct' => 4));
+is(array($v['vacation'], $v['fed'], $v['prov'], $v['cpp'], $v['ei'], $v['net']), array(5200, 6902, 2077, 6935, 2217, 117069), 'matches the CRA calculator: $1,300 salary and $52 vacation pay');
+$v = BFTD_Payroll_Calc::compute(BFTD_Payroll_Rates::for_date('2026-12-15'), array('gross' => 108500, 'vacation_pct' => 4));
+is(array($v['vacation'], $v['tax'], $v['cpp'], $v['ei'], $v['net']), array(4340, 4249, 5846, 1839, 100906), 'and $1,085 salary with $43.40 vacation pay');
 
 $t = BFTD_Payroll_Rates::for_date('2026-12-15');
 is(BFTD_Payroll_Rates::for_date('2026-12-31')['from'], '2026-07-01', 'December 2026 uses the July 2026 figures');
@@ -146,7 +154,7 @@ is($r['er_cpp'], $r['cpp'], 'the employer matches CPP');
 is($r['er_ei'], (int) round($r['ei'] * 1.4), 'and pays EI 1.4 times');
 is($r['cost'], $r['total'] + $r['er_total'], 'total cost is pay plus the employer share');
 is($r['remit'], $r['deductions'] + $r['er_cpp'] + $r['er_cpp2'] + $r['er_ei'], 'the CRA gets the deductions and the employer CPP and EI');
-is($r['wcb'], 0, 'WorkSafeBC is nothing until a rate is set');
+is($r['wcb'], 291, 'WorkSafeBC at the 765009 rate, $0.28 per $100');
 $w = BFTD_Payroll_Calc::compute(array('wcb_rate' => 0.5) + $t, array('gross' => 100000));
 is($w['wcb'], 500, 'and $5 on $1,000 at 0.50 per $100');
 $c = BFTD_Payroll_Calc::compute($t, array('gross' => 100000, 'vacation_pct' => 4, 'contractor' => true));

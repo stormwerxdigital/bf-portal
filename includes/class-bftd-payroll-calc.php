@@ -102,7 +102,10 @@ class BFTD_Payroll_Calc {
 		$s = $a > $t['bc_reduction_to'] ? 0 : max( 0, $t['bc_reduction'] - max( 0, $a - $t['bc_reduction_from'] ) * $t['bc_reduction_rate'] );
 		$t2 = max( 0, $t4 - min( $t4, $s ) );
 
-		$tax = self::r( ( $t1 + $t2 ) / $p ) + $in['extra_tax'] / 100;
+		// Federal and provincial are each rounded to the cent, as the CRA calculator does.
+		$fed_p  = self::r( $t1 / $p );
+		$prov_p = self::r( $t2 / $p );
+		$tax = $fed_p + $prov_p + $in['extra_tax'] / 100;
 
 		$out['vacation'] = $vac;
 		$out['total'] = $total;
@@ -111,7 +114,7 @@ class BFTD_Payroll_Calc {
 		$out['ei'] = self::cents( $ei );
 		$out['tax'] = min( self::cents( $tax ), $total - $out['cpp'] - $out['cpp2'] - $out['ei'] );
 		// Split for reference: the total is what is deducted and remitted.
-		$out['fed'] = min( $out['tax'], self::cents( self::r( $t1 / $p ) ) );
+		$out['fed'] = min( $out['tax'], self::cents( $fed_p ) );
 		$out['prov'] = $out['tax'] - $out['fed'];
 		$out['deductions'] = $out['cpp'] + $out['cpp2'] + $out['ei'] + $out['tax'];
 		$out['net'] = $total - $out['deductions'];
