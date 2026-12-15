@@ -4,18 +4,20 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 /**
  * The pay calendar. Two periods a month, twenty-four a year.
  *
- * The practice pays on the fifteenth and on the last day of the month, so the
- * first period runs from the first to the fifteenth and the second from the
- * sixteenth to whatever the last day of that month happens to be. February is
- * why this is a class and not an arithmetic expression written out in six
- * places: a period that ends on "the 30th" is wrong twice a year and wrong by
- * a day every leap year, and a payroll that is wrong by a day is a payroll
- * somebody has to unpick by hand.
+ * Since 1.230.0 (Karl, 15 Dec) a period runs from the 9th to the 24th, or
+ * from the 25th to the 8th of the next month. The first is paid on the last
+ * day of the month it ends in, the second on the 15th of the month after it
+ * starts: 25 November to 8 December is paid on 15 December, and 9 to 24
+ * December on 31 December. February is why this is a class and not an
+ * arithmetic expression written out in six places: the end of a month is
+ * wrong twice a year and wrong by a day every leap year, and a payroll that
+ * is wrong by a day is a payroll somebody has to unpick by hand.
  *
- * A period has a key, and the key is the whole identity: 2026-09-A is the
- * first half of September and means the same thing to the ledger, the screen
- * and the pay run. Sortable as a string, readable by a person, and it cannot
- * drift the way a pair of start and end dates stored side by side can.
+ * A period has a key, and the key is the whole identity: 2026-11-B is 25
+ * November to 8 December and means the same thing to the ledger, the screen
+ * and the pay run. The month in a key is the month the period STARTS in.
+ * Sortable as a string, readable by a person, and it cannot drift the way a
+ * pair of start and end dates stored side by side can.
  *
  * Twenty-four periods a year is also what the tax side needs. CRA's formula
  * asks how many pay periods there are in the year, and semi-monthly is 24 —
@@ -27,8 +29,8 @@ class BFTD_Pay_Period {
 	/** How many of these there are in a year. The tax formula asks. */
 	const PER_YEAR = 24;
 
-	const FIRST = 'A';   // the 1st to the 15th
-	const SECOND = 'B';  // the 16th to the end of the month
+	const FIRST = 'A';   // the 9th to the 24th
+	const SECOND = 'B';  // the 25th to the 8th of the next month
 
 	/**
 	 * The period a date falls in.
@@ -41,7 +43,14 @@ class BFTD_Pay_Period {
 		$parts = self::parts( $ymd );
 		if ( ! $parts ) return '';
 		list( $y, $m, $d ) = $parts;
-		return sprintf( '%04d-%02d-%s', $y, $m, ( $d <= 15 ) ? self::FIRST : self::SECOND );
+		if ( $d >= 25 ) return sprintf( '%04d-%02d-%s', $y, $m, self::SECOND );
+		if ( $d <= 8 ) {
+			// The first eight days belong to the period that began last month.
+			$m--;
+			if ( $m < 1 ) { $m = 12; $y--; }
+			return sprintf( '%04d-%02d-%s', $y, $m, self::SECOND );
+		}
+		return sprintf( '%04d-%02d-%s', $y, $m, self::FIRST );
 	}
 
 	/** Is this a period key at all? */
@@ -52,27 +61,51 @@ class BFTD_Pay_Period {
 	public static function start( $key ) {
 		if ( ! self::valid( $key ) ) return '';
 		list( $y, $m, $half ) = explode( '-', $key );
-		return sprintf( '%s-%s-%s', $y, $m, ( self::FIRST === $half ) ? '01' : '16' );
+		return sprintf( '%s-%s-%s', $y, $m, ( self::FIRST === $half ) ? '09' : '25' );
 	}
 
 	public static function end( $key ) {
 		if ( ! self::valid( $key ) ) return '';
 		list( $y, $m, $half ) = explode( '-', $key );
-		if ( self::FIRST === $half ) return sprintf( '%s-%s-15', $y, $m );
-		return sprintf( '%s-%s-%02d', $y, $m, self::last_day( (int) $y, (int) $m ) );
+		if ( self::FIRST === $half ) return sprintf( '%s-%s-24', $y, $m );
+		list( $ny, $nm ) = self::month_after( (int) $y, (int) $m );
+		return sprintf( '%04d-%02d-08', $ny, $nm );
 	}
 
 	/**
-	 * The day the period is paid on.
-	 *
-	 * The same day it ends, which is what the practice does. Kept here rather
-	 * than assumed at the call site, because the day money moves is the date
-	 * a tax year is decided by and it is the one thing most likely to change.
+	 * The day the period is paid on: the last day of the month for a period
+	 * ending on the 24th, and the 15th of the next month for one ending on
+	 * the 8th. Kept here rather than assumed at the call site, because the
+	 * day money moves is the date a tax year is decided by.
 	 */
 	public static function pay_date( $key ) {
-		return self::end( $key );
+		if ( ! self::valid( $key ) ) return '';
+		list( $y, $m, $half ) = explode( '-', $key );
+		if ( self::FIRST === $half ) return sprintf( '%s-%s-%02d', $y, $m, self::last_day( (int) $y, (int) $m ) );
+		list( $ny, $nm ) = self::month_after( (int) $y, (int) $m );
+		return sprintf( '%04d-%02d-15', $ny, $nm );
 	}
 
+	private static function month_after( $y, $m ) {
+		$m++;
+		if ( $m > 12 ) { $m = 1; $y++; }
+		return array( $y, $m );
+	}
+
+	/**
+	 * The period that is paid next on or after a day: the one to approve and
+	 * run. On 15 December that is 25 November to 8 December, paid that day;
+	 * from 16 December it is 9 to 24 December, paid on the 31st.
+	 */
+	public static function payable( $ymd = '' ) {
+		$ymd = ( '' !== (string) $ymd ) ? $ymd : BFTD_Time::today();
+		$key = self::previous( self::previous( self::current( $ymd ) ) );
+		for ( $i = 0; $i < 6 && $key; $i++ ) {
+			if ( self::pay_date( $key ) >= $ymd ) return $key;
+			$key = self::next( $key );
+		}
+		return self::current( $ymd );
+	}
 	/** Which period a day belongs to, and the one before and after it. */
 	public static function current( $ymd = '' ) {
 		$ymd = ( '' !== (string) $ymd ) ? $ymd : BFTD_Time::today();
@@ -107,6 +140,9 @@ class BFTD_Pay_Period {
 		if ( ! self::valid( $key ) ) return '';
 		$from = self::start( $key );
 		$to   = self::end( $key );
+		// A period crosses a month end, so both months are named.
+		if ( substr( $from, 0, 4 ) !== substr( $to, 0, 4 ) ) return BFTD_Time::day( $from, 'j F Y' ) . ' to ' . BFTD_Time::day( $to, 'j F Y' );
+		if ( substr( $from, 5, 2 ) !== substr( $to, 5, 2 ) ) return BFTD_Time::day( $from, 'j F' ) . ' to ' . BFTD_Time::day( $to, 'j F Y' );
 		return (int) substr( $from, 8, 2 ) . ' to ' . BFTD_Time::day( $to, 'j F Y' );
 	}
 

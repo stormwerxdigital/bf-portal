@@ -258,13 +258,13 @@ for ($d = 25; $d <= 30; $d++) worked(5, sprintf('2026-11-%02d', $d));
 for ($d = 1; $d <= 16; $d++)  worked(5, sprintf('2026-12-%02d', $d));
 
 $made = BFTD_Stat_Pay::run('2026-12-B', array(5, 6, 7));
-is($made['paid'], 1, 'running the period makes one statutory holiday entry');
-is($made['refused'], 2, 'and refuses the contractor and the tutor with too few days');
+is($made['paid'], 2, 'running the period makes an entry for each of Christmas and New Year\'s Day');
+is($made['refused'], 4, 'and refuses the contractor and the tutor with too few days, for each');
 
 $xmas_entries = array();
 foreach (BFTD_Pay::entries_in('2026-12-B') as $id) {
   $r = BFTD_Pay::row($id);
-  if (BFTD_Pay::STAT === $r['kind']) $xmas_entries[] = $r;
+  if (BFTD_Pay::STAT === $r['kind'] && '2026-12-25' === $r['on']) $xmas_entries[] = $r;
 }
 is(count($xmas_entries), 1, 'there is one of it on the ledger');
 is($xmas_entries[0]['tutor'], 5, 'against the tutor who qualified');
@@ -277,7 +277,7 @@ BFTD_Stat_Pay::run('2026-12-B', array(5, 6, 7));
 BFTD_Stat_Pay::run('2026-12-B', array(5, 6, 7));
 $again = 0;
 foreach (BFTD_Pay::entries_in('2026-12-B') as $id) {
-  if (BFTD_Pay::STAT === BFTD_Pay::row($id)['kind']) $again++;
+  if (BFTD_Pay::STAT === BFTD_Pay::row($id)['kind'] && '2026-12-25' === BFTD_Pay::row($id)['on']) $again++;
 }
 is($again, 1, 'running it three times still pays Christmas once');
 
@@ -288,7 +288,7 @@ is($none['refused'], 0, 'and refuses nobody, because there was nothing to refuse
 
 /* Once approved, a rerun does not move it. */
 $id = 0;
-foreach (BFTD_Pay::entries_in('2026-12-B') as $e) { if (BFTD_Pay::STAT === BFTD_Pay::row($e)['kind']) $id = $e; }
+foreach (BFTD_Pay::entries_in('2026-12-B') as $e) { if (BFTD_Pay::STAT === BFTD_Pay::row($e)['kind'] && '2026-12-25' === BFTD_Pay::row($e)['on']) $id = $e; }
 BFTD_Pay::decide($id, BFTD_Pay::APPROVED, 9);
 $was = BFTD_Pay::row($id)['amount'];
 worked(5, '2026-12-20', 'diagnostic');

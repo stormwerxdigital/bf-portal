@@ -3,7 +3,7 @@
 The parent portal and the tutor back end for bftutoring.com. Built on the
 Stormwerx Client Dashboard architecture, adapted to a tutoring practice.
 
-Version 1.229.2 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
+Version 1.230.0 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
 
 Source of truth: <https://github.com/stormwerxdigital/bf-portal>, branch `main`.
 The plugin header carries `GitHub Plugin URI` and `Primary Branch`, so Git
@@ -464,8 +464,8 @@ other person's and minus every control that decides money.
 
 | | |
 |---|---|
-| **Pay period** | Semi-monthly. The 1st to the 15th, the 16th to the end of the month. Twenty-four a year, which is also the figure the CRA formula asks for. |
-| **Key** | `2026-09-A` is the first half of September, and the key is the whole identity: sortable as a string, readable by a person, and unable to drift the way a stored start and end date pair can. |
+| **Pay period** | Semi-monthly. The 9th to the 24th, paid on the last day of the month; the 25th to the 8th of the next month, paid on the 15th. So 25 November to 8 December is paid on 15 December. Twenty-four a year, which is also the figure the CRA formula asks for. The screens open on the period paid next. |
+| **Key** | `2026-11-B` is 25 November to 8 December (the month is the one the period starts in), and the key is the whole identity: sortable as a string, readable by a person, and unable to drift the way a stored start and end date pair can. |
 | **One session, one entry** | The entry is keyed to the session record, so rescheduling a session four times pays a tutor once. What changes is what the entry is *for*: taught, cancelled, moved. |
 | **Drafts pay nothing** | An entry is made when a record is published, never when it is saved. A draft is a tutor thinking. It is made once the whole save is over, and a pending entry comes off again if the record stops being published; a decided one stays and is flagged. Saving a rate moves pending session and diagnostic entries to it. |
 | **A tutor's terms** | Session rate, diagnostic rate, employee or contractor and start date, kept on their own user record and editable only by somebody who can approve pay. A tutor able to edit their own rate is not a permission model. |
@@ -1163,7 +1163,6 @@ In roughly the order the practice will want it.
 
 Open questions, which are decisions rather than work:
 
-- **Pay dates.** A period ending the 15th is currently paid *on* the 15th. If
-  payroll should run a period behind, that is one line in
-  `BFTD_Pay_Period::pay_date`.
+- **Pay dates.** Settled in 1.230.0: periods end on the 24th and the 8th, and
+  are paid on the last day of the month and the 15th.
 - Whether skills get numbers, as above.

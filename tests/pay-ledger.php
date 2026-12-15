@@ -178,25 +178,25 @@ is($r['kind'], BFTD_Pay::TAUGHT, 'and marked as a lesson');
 /* ---- ONE LESSON, ONE ENTRY ---- */
 $again = BFTD_Pay::record(get_post($l1));
 is($again, $e1, 'publishing the same lesson again is the same entry');
-is(count(BFTD_Pay::entries_in('2026-09-A')), 1, 'and there is still only one of it');
+is(count(BFTD_Pay::entries_in('2026-08-B')), 1, 'and there is still only one of it');
 
 /* Rescheduled twice, then taught. Still one entry, and still one payment. */
 BFTD_Fields::set($l1, 'session', 'status', 'rescheduled');
 BFTD_Fields::set($l1, 'session', 'session_date', '2026-09-08');
 BFTD_Pay::record(get_post($l1));
-BFTD_Fields::set($l1, 'session', 'session_date', '2026-09-10');
+BFTD_Fields::set($l1, 'session', 'session_date', '2026-09-07');
 BFTD_Pay::record(get_post($l1));
 BFTD_Fields::set($l1, 'session', 'status', 'held');
 BFTD_Pay::record(get_post($l1));
-is(count(BFTD_Pay::entries_in('2026-09-A')), 1, 'a lesson moved twice and then taught is paid once');
-is(BFTD_Pay::row($e1)['on'], '2026-09-10', 'and a pending entry follows its lesson to the new date');
+is(count(BFTD_Pay::entries_in('2026-08-B')), 1, 'a lesson moved twice and then taught is paid once');
+is(BFTD_Pay::row($e1)['on'], '2026-09-07', 'and a pending entry follows its lesson to the new date');
 is(BFTD_Pay::row($e1)['kind'], BFTD_Pay::TAUGHT, 'and to what it turned out to be');
 
 /* Moved into the next period, the entry moves with it. */
 BFTD_Fields::set($l1, 'session', 'session_date', '2026-09-22');
 BFTD_Pay::record(get_post($l1));
-is(count(BFTD_Pay::entries_in('2026-09-A')), 0, 'moved into the second half, it leaves the first');
-is(count(BFTD_Pay::entries_in('2026-09-B')), 1, 'and arrives in the second');
+is(count(BFTD_Pay::entries_in('2026-08-B')), 0, 'moved into the second half, it leaves the first');
+is(count(BFTD_Pay::entries_in('2026-09-A')), 1, 'and arrives in the second');
 BFTD_Fields::set($l1, 'session', 'session_date', '2026-09-03');
 BFTD_Pay::record(get_post($l1));
 
@@ -233,21 +233,21 @@ is(BFTD_Pay::record(get_post($impossible)), 0, 'nor one dated the 31st of Septem
 /* ---- a diagnostic ---- */
 $dx = wp_insert_post(array('post_type' => BFTD_CPT::ASSESSMENT, 'post_status' => 'publish', 'post_title' => 'Initial'));
 BFTD_Fields::set($dx, BFTD_Pay::DX_SECTION, 'assessed_by', '8');
-BFTD_Fields::set($dx, BFTD_Pay::DX_SECTION, 'assessed_on', '2026-09-09');
+BFTD_Fields::set($dx, BFTD_Pay::DX_SECTION, 'assessed_on', '2026-09-06');
 $e3 = BFTD_Pay::record(get_post($dx));
 check($e3 > 0, 'publishing a diagnostic makes an entry too');
 is(BFTD_Pay::row($e3)['amount'], 15000, 'at the diagnostic rate');
 is(BFTD_Pay::row($e3)['tutor'], 8, 'against whoever assessed it');
 
 /* ---- totals ---- */
-$rows = array_map(array('BFTD_Pay', 'row'), BFTD_Pay::entries_in('2026-09-A'));
+$rows = array_map(array('BFTD_Pay', 'row'), BFTD_Pay::entries_in('2026-08-B'));
 $t = BFTD_Pay::totals($rows);
 is($t['due'], 4500, 'only what is approved counts towards what is owed');
 is($t['pending'], 21000, 'what is pending is counted separately');
 is($t['waiting'], 2, 'and says how many decisions are outstanding');
 
 BFTD_Pay::decide($e3, BFTD_Pay::DECLINED);
-$t = BFTD_Pay::totals(array_map(array('BFTD_Pay', 'row'), BFTD_Pay::entries_in('2026-09-A')));
+$t = BFTD_Pay::totals(array_map(array('BFTD_Pay', 'row'), BFTD_Pay::entries_in('2026-08-B')));
 is($t['due'], 4500, 'a declined entry adds nothing');
 is($t['declined'], 15000, 'and is counted as declined');
 
@@ -264,8 +264,8 @@ check(!BFTD_Pay::can_approve(8), 'and neither can another tutor');
 /* ---- periods hold the right entries ---- */
 is(count(BFTD_Pay::entries_in('2026-10-A')), 0, 'a period with nothing in it has nothing in it');
 is(count(BFTD_Pay::entries_in('nonsense')), 0, 'and a period that is not one has nothing either');
-is(count(BFTD_Pay::entries_in('2026-09-A', 8)), 1, 'asking for one tutor gives one tutor');
-is(count(BFTD_Pay::entries_in('2026-09-A', 7)), 2, 'and the other gives the other');
+is(count(BFTD_Pay::entries_in('2026-08-B', 8)), 1, 'asking for one tutor gives one tutor');
+is(count(BFTD_Pay::entries_in('2026-08-B', 7)), 2, 'and the other gives the other');
 
 /* ---- DRAFTS PAY NOBODY ----
  *
@@ -275,30 +275,30 @@ $d = lesson(7, '2026-11-04');
 $GLOBALS['POSTS'][$d]->post_status = 'draft';
 
 BFTD_Pay::on_saved($d);
-is(count(BFTD_Pay::entries_in('2026-11-A')), 0, 'saving a draft pays nobody');
+is(count(BFTD_Pay::entries_in('2026-10-B')), 0, 'saving a draft pays nobody');
 
 $GLOBALS['POSTS'][$d]->post_status = 'publish';
 BFTD_Pay::on_saved($d);
-is(count(BFTD_Pay::entries_in('2026-11-A')), 1, 'publishing it is what pays');
+is(count(BFTD_Pay::entries_in('2026-10-B')), 1, 'publishing it is what pays');
 BFTD_Pay::on_saved($d);
-is(count(BFTD_Pay::entries_in('2026-11-A')), 1, 'and saving it again does not pay twice');
+is(count(BFTD_Pay::entries_in('2026-10-B')), 1, 'and saving it again does not pay twice');
 
 /* A publish a check sent back, or a session taken down. */
 $GLOBALS['POSTS'][$d]->post_status = 'draft';
 BFTD_Pay::on_saved($d);
-is(count(BFTD_Pay::entries_in('2026-11-A')), 0, 'back at draft, its undecided entry comes off (1.227.6)');
+is(count(BFTD_Pay::entries_in('2026-10-B')), 0, 'back at draft, its undecided entry comes off (1.227.6)');
 check(in_array('pay_entry_withdrawn', $GLOBALS['LOG'], true), 'and the history says so');
 
 $GLOBALS['POSTS'][$d]->post_status = 'publish';
 BFTD_Pay::on_saved($d);
 $GLOBALS['POSTS'][$d]->post_status = 'trash';
 BFTD_Pay::on_saved($d);
-is(count(BFTD_Pay::entries_in('2026-11-A')), 0, 'trashed, the same');
+is(count(BFTD_Pay::entries_in('2026-10-B')), 0, 'trashed, the same');
 
 $GLOBALS['POSTS'][$d]->post_status = 'publish';
 BFTD_Pay::on_saved($d);
 BFTD_Pay::on_delete($d);
-is(count(BFTD_Pay::entries_in('2026-11-A')), 0, 'and deleted for good');
+is(count(BFTD_Pay::entries_in('2026-10-B')), 0, 'and deleted for good');
 
 /* A decided entry is money somebody answered for: it stays and says so. */
 BFTD_Pay::on_saved($d);
@@ -306,13 +306,13 @@ $kept = BFTD_Pay::entry_for($d);
 BFTD_Pay::decide($kept, BFTD_Pay::APPROVED);
 $GLOBALS['POSTS'][$d]->post_status = 'draft';
 BFTD_Pay::on_saved($d);
-is(count(BFTD_Pay::entries_in('2026-11-A')), 1, 'an approved entry stays when its session is unpublished');
+is(count(BFTD_Pay::entries_in('2026-10-B')), 1, 'an approved entry stays when its session is unpublished');
 check('' !== BFTD_Pay::row($kept)['changed'], 'and says the record changed');
 
 /* Nothing else on the site reaches the ledger. */
 $other = wp_insert_post(array('post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'A blog post'));
 BFTD_Pay::on_saved($other);
-is(count(BFTD_Pay::entries_in('2026-11-A')), 1, 'publishing something that is not a session pays nobody');
+is(count(BFTD_Pay::entries_in('2026-10-B')), 1, 'publishing something that is not a session pays nobody');
 
 /* The hook: after the whole save, never on the transition (fields are not written yet). */
 $src = file_get_contents(BFTD_PATH . 'includes/class-bftd-pay.php');

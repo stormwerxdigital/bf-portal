@@ -192,7 +192,7 @@ function entry($tutor, $on, $cents, $approve = true) {
   return $id;
 }
 
-$P = '2026-12-A';
+$P = '2026-11-B';
 $a = entry(7, '2026-12-01', 65000);
 $b = entry(7, '2026-12-02', 60000);
 $c = entry(8, '2026-12-03', 40000);
@@ -247,7 +247,7 @@ is(BFTD_Pay::state($a), BFTD_Pay::PAID, 'the earlier run stands');
 
 /* Nothing at $0.00 is paid by accident. */
 $z = entry(7, '2026-12-20', 0);
-$held = BFTD_Payroll::finalize('2026-12-B', '2026-12-31');
+$held = BFTD_Payroll::finalize('2026-12-A', '2026-12-31');
 is($held['held'], array(7), 'somebody with an entry approved at nothing is left out and named');
 is(BFTD_Pay::state($z), BFTD_Pay::APPROVED, 'and nothing is marked paid');
 
@@ -260,7 +260,7 @@ is(array($win['wages'], count($win['days'])), array(10000, 0), 'it is wages, not
 /* Opening figures count toward the year's limits. */
 update_user_meta(7, BFTD_Payroll::META_OPENING, array(2027 => array('total' => 6000000, 'cpp' => 420900, 'ei' => 116112, 'pensionable' => 6000000)));
 entry(7, '2027-01-05', 100000);
-$v = BFTD_Payroll::preview(7, '2027-01-A', '2027-01-15');
+$v = BFTD_Payroll::preview(7, '2026-12-B', '2027-01-15');
 is(array($v['cpp'], $v['ei']), array(0, 0), 'what was paid before the portal counts toward the maximums');
 
 /* A stub is its own person's, or an approver's. */
@@ -276,7 +276,7 @@ $GLOBALS['CAPS'][10] = array(BFTD_Roles::STAFF_CAP);
 $n1 = entry(10, '2026-12-05', 3500, false);
 update_user_meta(10, BFTD_Pay::META_KIND, BFTD_Pay::NONE);
 is(BFTD_Pay::withdraw_tutor(10), 1, 'their undecided entries come off');
-check(!in_array(10, BFTD_Payroll::people('2026-12-A'), true), 'and they are not in the pay run');
+check(!in_array(10, BFTD_Payroll::people('2026-11-B'), true), 'and they are not in the pay run');
 check(!BFTD_Pay_Profile::is_paid_staff(10), 'nor on the time cards');
 $ls = wp_insert_post(array('post_type' => BFTD_CPT::SESSION, 'post_status' => 'publish', 'post_title' => 'A session'));
 BFTD_Fields::set($ls, 'session', 'session_date', '2026-12-06');
@@ -305,9 +305,24 @@ is(BFTD_Stat_Pay::on_the_day(7, '2026-11-11')['extra'] - $day['extra'], 2550, 't
 $day = BFTD_Stat_Pay::on_the_day(7, '2026-09-30');
 BFTD_Payroll::training(7, '2026-09-30', 1300, 'A long day');
 is(BFTD_Stat_Pay::on_the_day(7, '2026-09-30')['extra'] - $day['extra'], 17850, 'and its own hours decide the twelfth: 12 at half again, 1 at double');
-$pv = BFTD_Payroll::preview(7, '2026-11-B', '2026-11-30');
+$pv = BFTD_Payroll::preview(7, '2026-11-A', '2026-11-30');
 $tl = array_values(array_filter($pv['lines'], function ($l) { return BFTD_Pay::TRAINING === $l['kind']; }));
-is(count($tl), 2, 'both training entries are in that period\'s pay');
-is(BFTD_Payroll::line_text($tl[0]), 'Paid training, 2.5 hours at $20.00 an hour: Orton-Gillingham', 'and the pay stub says what it was');
+is(count($tl), 2, 'training entries are in the pay of the period that holds their date');
+check(in_array('Paid training, 2.5 hours at $20.00 an hour: Orton-Gillingham', array_map(array('BFTD_Payroll', 'line_text'), $tl), true), 'and the pay stub says what it was');
+$pv = BFTD_Payroll::preview(7, '2026-11-B', '2026-12-15');
+$tl = array_values(array_filter($pv['lines'], function ($l) { return BFTD_Pay::TRAINING === $l['kind']; }));
+is(count($tl), 1, 'and one dated the next day is in the next period\'s');
+
+/* Stubs made under the old calendar keep their own label and cannot collide (1.230.0). */
+$legacy = wp_insert_post(array('post_type' => BFTD_Payroll::STUB, 'post_status' => 'publish', 'post_title' => 'Old'));
+update_post_meta($legacy, 'bftd_stub', array('tutor' => 7, 'period' => '2026-12-A', 'pay_date' => '2026-12-15', 'run' => 'old-run', 'name' => 'Tutor Seven', 'contractor' => false,
+  'vacation_pct' => 4, 'table' => '2026-07-01', 'ids' => array(), 'lines' => array()) + array_fill_keys(BFTD_Payroll::SUMS, 100));
+BFTD_Payroll::migrate_calendar();
+$old = null; foreach (BFTD_Payroll::stubs(7) as $sx) if ('old-run' === $sx['run']) $old = $sx;
+is($old['label'], '1 to 15 December 2026', 'an old stub keeps its own label');
+is(array($old['period_from'], $old['period_to']), array('2026-12-01', '2026-12-15'), 'and its dates');
+check('2026-12-A' !== $old['period'] && $old['period'] !== BFTD_Pay_Period::key_for('2026-12-10'), 'and a key the new calendar never uses');
+is(get_option('bftd_pay_calendar'), 2, 'it is done once');
+wp_delete_post($legacy, true);
 
 exit($fail ? 1 : 0);

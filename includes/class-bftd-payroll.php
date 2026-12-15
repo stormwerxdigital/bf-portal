@@ -34,10 +34,42 @@ class BFTD_Payroll {
 
 	public static function init() {
 		add_action( 'init', array( __CLASS__, 'register' ) );
+		add_action( 'init', array( __CLASS__, 'migrate_calendar' ), 20 );
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ), 23 );
 		foreach ( array( 'finalize', 'undo', 'adjust', 'training', 'sent', 'csv' ) as $a ) {
 			add_action( 'admin_post_bftd_payroll_' . $a, array( __CLASS__, 'handle_' . $a ) );
 		}
+	}
+
+	/**
+	 * Stubs made before 1.230.0 used the old calendar (1st to 15th, 16th to
+	 * the end of the month). Keep each one as it was: its own dates and label,
+	 * and a key that can never match a period of the new calendar, so it does
+	 * not count against the pay of the period that now has that key.
+	 */
+	public static function migrate_calendar() {
+		if ( get_option( 'bftd_pay_calendar' ) ) return;
+		foreach ( self::stubs() as $s ) {
+			if ( ! empty( $s['cal'] ) ) continue;
+			if ( ! preg_match( '/^(\d{4})-(\d{2})-([AB])$/', (string) $s['period'], $m ) ) continue;
+			$last = (int) gmdate( 't', gmmktime( 0, 0, 0, (int) $m[2], 1, (int) $m[1] ) );
+			$from = $m[1] . '-' . $m[2] . ( 'A' === $m[3] ? '-01' : '-16' );
+			$to   = $m[1] . '-' . $m[2] . ( 'A' === $m[3] ? '-15' : '-' . sprintf( '%02d', $last ) );
+			$s['period_from'] = $from;
+			$s['period_to']   = $to;
+			$s['label']       = (int) substr( $from, 8, 2 ) . ' to ' . BFTD_Time::day( $to, 'j F Y' );
+			$s['period']      = 'legacy-' . $s['period'];
+			$s['cal']         = 1;
+			$id = $s['id'];
+			unset( $s['id'] );
+			update_post_meta( $id, 'bftd_stub', $s );
+		}
+		update_option( 'bftd_pay_calendar', 2, false );
+	}
+
+	/** How a stub names its period: as it was made, whatever the calendar says now. */
+	public static function stub_label( $s ) {
+		return ! empty( $s['label'] ) ? $s['label'] : BFTD_Pay_Period::label( $s['period'] );
 	}
 
 	public static function register() {
@@ -202,7 +234,7 @@ class BFTD_Payroll {
 			if ( $p['zero'] ) { $out['held'][] = $uid; continue; }
 
 			$who = get_userdata( $uid );
-			$data = array( 'tutor' => $uid, 'period' => $period, 'pay_date' => $pay_date, 'run' => $run,
+			$data = array( 'tutor' => $uid, 'period' => $period, 'pay_date' => $pay_date, 'run' => $run, 'cal' => 1, 'label' => BFTD_Pay_Period::label( $period ),
 				'name' => $who ? $who->display_name : '#' . $uid, 'contractor' => $p['contractor'],
 				'vacation_pct' => $p['vacation_pct'], 'table' => $p['table'], 'ids' => $p['ids'], 'lines' => $p['lines'] );
 			foreach ( self::SUMS as $f ) $data[ $f ] = $p[ $f ];
@@ -234,7 +266,7 @@ class BFTD_Payroll {
 		$out = array();
 		foreach ( self::stubs() as $s ) {
 			$k = $s['run'];
-			if ( ! isset( $out[ $k ] ) ) $out[ $k ] = array( 'run' => $k, 'pay_date' => $s['pay_date'], 'period' => $s['period'], 'stubs' => array(), 'sums' => self::zero() );
+			if ( ! isset( $out[ $k ] ) ) $out[ $k ] = array( 'run' => $k, 'pay_date' => $s['pay_date'], 'period' => $s['period'], 'label' => self::stub_label( $s ), 'stubs' => array(), 'sums' => self::zero() );
 			$out[ $k ]['stubs'][] = $s;
 			$out[ $k ]['sums'] = self::add( $out[ $k ]['sums'], $s );
 		}
@@ -394,7 +426,7 @@ class BFTD_Payroll {
 			if ( (int) substr( $s['pay_date'], 0, 4 ) !== $year ) continue;
 			// A name starting with a formula character would run in a spreadsheet.
 			$name = preg_match( '/^[=+\-@]/', $s['name'] ) ? "'" . $s['name'] : $s['name'];
-			$row = array( $name, BFTD_Pay_Period::label( $s['period'] ), $s['pay_date'] );
+			$row = array( $name, self::stub_label( $s ), $s['pay_date'] );
 			foreach ( array_keys( self::headings() ) as $k ) $row[] = number_format( $s[ $k ] / 100, 2, '.', '' );
 			fputcsv( $f, $row, ',', '"', '' );
 		}
@@ -458,7 +490,7 @@ class BFTD_Payroll {
 		if ( ! BFTD_Pay::can_approve() ) { self::render_mine(); return; }
 
 		$period = self::asked( 'period' );
-		if ( ! BFTD_Pay_Period::valid( $period ) ) $period = BFTD_Pay_Period::current();
+		if ( ! BFTD_Pay_Period::valid( $period ) ) $period = BFTD_Pay_Period::payable();
 		$date = self::asked( 'pay_date' );
 		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ) $date = BFTD_Pay_Period::pay_date( $period );
 		$table = BFTD_Payroll_Rates::for_date( $date );
@@ -642,7 +674,7 @@ class BFTD_Payroll {
 		echo '<div class="bftd-pr-scroll"><table class="widefat striped bftd-pr-t"><thead><tr><th>Pay date</th><th>Period</th><th>People</th><th>Total pay</th><th>Deductions</th><th>Net pay</th><th>Employer share</th><th>Total cost</th><th>To the CRA</th><th></th></tr></thead><tbody>';
 		foreach ( $runs as $r ) {
 			$x = $r['sums'];
-			echo '<tr><td>' . esc_html( BFTD_Time::day( $r['pay_date'], 'j M Y' ) ) . '</td><td>' . esc_html( BFTD_Pay_Period::label( $r['period'] ) ) . '</td><td>' . (int) count( $r['stubs'] ) . '</td>';
+			echo '<tr><td>' . esc_html( BFTD_Time::day( $r['pay_date'], 'j M Y' ) ) . '</td><td>' . esc_html( $r['label'] ) . '</td><td>' . (int) count( $r['stubs'] ) . '</td>';
 			foreach ( array( 'total', 'deductions', 'net', 'er_total', 'cost', 'remit' ) as $k ) echo '<td>' . self::m( $x[ $k ] ) . '</td>';
 			echo '<td><a href="' . esc_url( self::url( array( 'run' => $r['run'] ) ) ) . '">Open</a></td></tr>';
 		}
@@ -661,7 +693,7 @@ class BFTD_Payroll {
 			<p class="bftd-pr-noprint"><a href="<?php echo esc_url( self::url( array() ) ); ?>">Back</a>
 				<button class="button" onclick="window.print()">Print or save as PDF</button></p>
 			<h1>Pay run, <?php echo esc_html( BFTD_Time::day( $r['pay_date'], 'j F Y' ) ); ?></h1>
-			<p>Period <?php echo esc_html( BFTD_Pay_Period::label( $r['period'] ) ); ?>. Finalized <?php echo esc_html( substr( $r['run'], 0, 16 ) ); ?>.
+			<p>Period <?php echo esc_html( $r['label'] ); ?>. Finalized <?php echo esc_html( substr( $r['run'], 0, 16 ) ); ?>.
 				CRA payment due <?php echo esc_html( BFTD_Time::day( BFTD_Payroll_Rates::due_date( $r['pay_date'] ), 'j F Y' ) ); ?>.</p>
 			<?php self::table( $rows, $r['sums'] ); ?>
 			<h2>Pay stubs in this run</h2>
@@ -675,7 +707,7 @@ class BFTD_Payroll {
 		echo '<table class="widefat striped bftd-pr-t"><thead><tr><th>Pay date</th>' . ( $names ? '<th>Person</th>' : '' ) . '<th>Period</th><th>Total pay</th><th>Net pay</th><th></th></tr></thead><tbody>';
 		foreach ( array_slice( $stubs, 0, 100 ) as $s ) {
 			echo '<tr><td>' . esc_html( BFTD_Time::day( $s['pay_date'], 'j M Y' ) ) . '</td>' . ( $names ? '<td>' . esc_html( $s['name'] ) . '</td>' : '' )
-				. '<td>' . esc_html( BFTD_Pay_Period::label( $s['period'] ) ) . '</td><td>' . self::m( $s['total'] ) . '</td><td>' . self::m( $s['net'] ) . '</td>'
+				. '<td>' . esc_html( self::stub_label( $s ) ) . '</td><td>' . self::m( $s['total'] ) . '</td><td>' . self::m( $s['net'] ) . '</td>'
 				. '<td><a href="' . esc_url( self::url( array( 'stub' => $s['id'] ) ) ) . '">Open</a></td></tr>';
 		}
 		echo '</tbody></table>';
@@ -728,7 +760,7 @@ class BFTD_Payroll {
 			<h1>Pay statement</h1>
 			<p><strong><?php echo esc_html( $b['name'] ); ?></strong><br><?php echo esc_html( $b['address'] ); ?></p>
 			<p><strong><?php echo esc_html( $s['name'] ); ?></strong><?php echo $s['contractor'] ? ' (contractor)' : ''; ?><br>
-				Period <?php echo esc_html( BFTD_Pay_Period::label( $s['period'] ) ); ?>, paid <?php echo esc_html( BFTD_Time::day( $s['pay_date'], 'j F Y' ) ); ?></p>
+				Period <?php echo esc_html( self::stub_label( $s ) ); ?>, paid <?php echo esc_html( BFTD_Time::day( $s['pay_date'], 'j F Y' ) ); ?></p>
 			<table class="widefat striped bftd-pr-t">
 				<thead><tr><th>Date</th><th>Work</th><th>Rate and amount</th></tr></thead>
 				<tbody>

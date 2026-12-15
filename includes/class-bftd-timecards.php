@@ -48,7 +48,7 @@ class BFTD_Timecards {
 
 	public static function asked() {
 		$period = isset( $_GET['period'] ) ? sanitize_text_field( wp_unslash( $_GET['period'] ) ) : '';
-		if ( ! BFTD_Pay_Period::valid( $period ) ) $period = BFTD_Pay_Period::current();
+		if ( ! BFTD_Pay_Period::valid( $period ) ) $period = BFTD_Pay_Period::payable();
 
 		return array(
 			'period' => $period,
@@ -179,7 +179,7 @@ class BFTD_Timecards {
 		}
 
 		$period = isset( $_POST['period'] ) ? sanitize_text_field( wp_unslash( $_POST['period'] ) ) : '';
-		if ( ! BFTD_Pay_Period::valid( $period ) ) $period = BFTD_Pay_Period::current();
+		if ( ! BFTD_Pay_Period::valid( $period ) ) $period = BFTD_Pay_Period::payable();
 
 		$made = BFTD_Stat_Pay::run( $period, self::sections_for( $period ) );
 

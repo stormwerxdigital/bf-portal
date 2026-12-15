@@ -163,14 +163,14 @@ function diagnostic_on($tutor, $student, $date) {
 
 $GLOBALS['ME'] = 9;
 
-$a = session_on(5,700,'2026-09-01','16:00');
-$b = session_on(5,701,'2026-09-03','09:00');
-$c = session_on(5,700,'2026-09-08','16:00','rescheduled');
-$d = session_on(5,702,'2026-09-10','17:30','missed');
-$e = diagnostic_on(5,702,'2026-09-04');
-$f = session_on(6,701,'2026-09-02','15:00');
-$g = session_on(6,702,'2026-09-09','11:00');
-$h = session_on(7,700,'2026-09-11','13:00');
+$a = session_on(5,700,'2026-09-10','16:00');
+$b = session_on(5,701,'2026-09-12','09:00');
+$c = session_on(5,700,'2026-09-17','16:00','rescheduled');
+$d = session_on(5,702,'2026-09-19','17:30','missed');
+$e = diagnostic_on(5,702,'2026-09-13');
+$f = session_on(6,701,'2026-09-11','15:00');
+$g = session_on(6,702,'2026-09-18','11:00');
+$h = session_on(7,700,'2026-09-20','13:00');
 
 /* Two already decided, so the screen shows every state at once. */
 BFTD_Pay::decide($a, BFTD_Pay::APPROVED, 9);

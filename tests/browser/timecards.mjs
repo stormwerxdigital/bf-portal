@@ -195,7 +195,7 @@ check(/Friday 25 December 2026/.test(statHead), 'and the day it falls on');
 
 /* The picker has to be showing the period whose rows are underneath it. */
 const picked = await stat.$eval('#bftd-tc-period', el => el.options[el.selectedIndex].textContent.trim());
-check(/Dec 2026/.test(picked), 'the period picker is showing the period on screen, not the first one it knows');
+check(/25 Dec to 8 Jan 2027/.test(picked), 'the period picker is showing the period on screen, not the first one it knows');
 
 const yes = await stat.$eval('.bftd-tc-stat-t tr.is-yes', el => el.textContent.replace(/\s+/g, ' ').trim());
 check(/Laurel Sanders/.test(yes), 'the tutor who qualified is marked as qualifying');
