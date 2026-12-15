@@ -111,7 +111,7 @@ function delete_option($k) { unset($GLOBALS['OPTS'][$k]); return true; }
 function wp_rand($a, $b) { static $n = 100; return ++$n; }
 function is_wp_error($x) { return false; }
 
-foreach (array('pay-period', 'stat-holidays', 'pay', 'stat-pay', 'payroll-rates', 'payroll-calc', 'payroll') as $f) require BFTD_PATH . "includes/class-bftd-$f.php";
+foreach (array('pay-period', 'stat-holidays', 'pay', 'stat-pay', 'pay-profile', 'payroll-rates', 'payroll-calc', 'payroll') as $f) require BFTD_PATH . "includes/class-bftd-$f.php";
 
 $fail = 0;
 function check($ok, $msg) { global $fail; echo ($ok ? "  ok   " : "FAIL  ") . $msg . "\n"; if (!$ok) $fail++; }
@@ -261,5 +261,18 @@ $GLOBALS['ME'] = 8;
 check(null === BFTD_Payroll::visible_stub($mine), 'another tutor cannot open it');
 $GLOBALS['ME'] = 7;
 check(null !== BFTD_Payroll::visible_stub($mine), 'its own tutor can');
+
+/* Somebody not paid through the portal (1.228.2). */
+$GLOBALS['USERS'][10] = array('ID' => 10, 'display_name' => 'Not Paid');
+$GLOBALS['CAPS'][10] = array(BFTD_Roles::STAFF_CAP);
+$n1 = entry(10, '2026-12-05', 3500, false);
+update_user_meta(10, BFTD_Pay::META_KIND, BFTD_Pay::NONE);
+is(BFTD_Pay::withdraw_tutor(10), 1, 'their undecided entries come off');
+check(!in_array(10, BFTD_Payroll::people('2026-12-A'), true), 'and they are not in the pay run');
+check(!BFTD_Pay_Profile::is_paid_staff(10), 'nor on the time cards');
+$ls = wp_insert_post(array('post_type' => BFTD_CPT::SESSION, 'post_status' => 'publish', 'post_title' => 'A session'));
+BFTD_Fields::set($ls, 'session', 'session_date', '2026-12-06');
+BFTD_Fields::set($ls, 'session', 'delivered_by', '10');
+is(BFTD_Pay::record(get_post($ls)), 0, 'and a session they teach makes no entry');
 
 exit($fail ? 1 : 0);

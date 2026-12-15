@@ -63,6 +63,8 @@ class BFTD_Pay {
 	/* Who a tutor is to the practice, which decides what comes off their pay. */
 	const EMPLOYEE   = 'employee';
 	const CONTRACTOR = 'contractor';
+	/* Staff who teach but are not paid through the portal (Karl, 1.228.2). */
+	const NONE       = 'none';
 
 	/* Where a tutor's own terms are kept. */
 	const META_KIND      = 'bftd_pay_kind';
@@ -130,6 +132,7 @@ class BFTD_Pay {
 	 */
 	public static function employment( $user_id ) {
 		$kind = get_user_meta( (int) $user_id, self::META_KIND, true );
+		if ( self::NONE === $kind ) return self::NONE;
 		return ( self::CONTRACTOR === $kind ) ? self::CONTRACTOR : self::EMPLOYEE;
 	}
 
@@ -137,6 +140,7 @@ class BFTD_Pay {
 		return array(
 			self::EMPLOYEE   => 'Employee',
 			self::CONTRACTOR => 'Contractor (sole proprietor)',
+			self::NONE       => 'Not paid through the portal',
 		);
 	}
 
@@ -210,6 +214,20 @@ class BFTD_Pay {
 		$post = get_post( (int) $post_id );
 		if ( ! $post || wp_is_post_revision( $post->ID ) ) return null;
 		return in_array( $post->post_type, array( BFTD_CPT::SESSION, BFTD_CPT::ASSESSMENT ), true ) ? $post : null;
+	}
+
+	/** Take every undecided entry of one person off the time card. */
+	public static function withdraw_tutor( $tutor_id ) {
+		$n = 0;
+		$ids = get_posts( array( 'post_type' => self::ENTRY, 'post_status' => 'publish', 'posts_per_page' => -1, 'fields' => 'ids',
+			'meta_key' => self::key( 'tutor' ), 'meta_value' => (int) $tutor_id ) );
+		foreach ( $ids as $id ) {
+			if ( self::PENDING !== self::state( $id ) ) continue;
+			wp_delete_post( $id, true );
+			$n++;
+		}
+		if ( $n ) BFTD_Audit::log( 'pay_entry_withdrawn', array( 'summary' => $n . ' undecided time card entries came off: that person is not paid through the portal.' ) );
+		return $n;
 	}
 
 	/**
@@ -334,6 +352,8 @@ class BFTD_Pay {
 		}
 
 		if ( ! $tutor || '' === $on || ! BFTD_Pay_Period::key_for( $on ) ) return null;
+		// Somebody not paid through the portal gets no time card entries.
+		if ( self::NONE === self::employment( $tutor ) ) return null;
 
 		$rate = self::rate_for( $tutor, $kind );
 

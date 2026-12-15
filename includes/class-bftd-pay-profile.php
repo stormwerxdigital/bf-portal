@@ -37,6 +37,7 @@ class BFTD_Pay_Profile {
 	public static function is_paid_staff( $user ) {
 		$id = is_object( $user ) ? (int) $user->ID : (int) $user;
 		if ( ! BFTD_Roles::is_staff( $id ) ) return false;
+		if ( BFTD_Pay::NONE === BFTD_Pay::employment( $id ) ) return false;
 
 		foreach ( array( BFTD_Pay::META_KIND, BFTD_Pay::META_SESSION, BFTD_Pay::META_DIAGNOSIS, BFTD_Pay::META_STARTED ) as $k ) {
 			if ( '' !== trim( (string) get_user_meta( $id, $k, true ) ) ) return true;
@@ -50,7 +51,7 @@ class BFTD_Pay_Profile {
 		// (1.227.6).
 		if ( ! BFTD_Roles::is_staff( $user->ID ) ) return;
 
-		$paid   = self::is_paid_staff( $user );
+		$paid   = self::is_paid_staff( $user ) || BFTD_Pay::NONE === BFTD_Pay::employment( $user->ID );
 		$kind   = $paid ? BFTD_Pay::employment( $user->ID ) : '';
 		$began  = BFTD_Stat_Pay::started( $user->ID );
 		$session = get_user_meta( $user->ID, BFTD_Pay::META_SESSION, true );
@@ -197,6 +198,7 @@ class BFTD_Pay_Profile {
 			$kind = sanitize_key( wp_unslash( $_POST['bftd_pay_kind'] ) );
 			if ( array_key_exists( $kind, BFTD_Pay::employments() ) ) {
 				update_user_meta( $user_id, BFTD_Pay::META_KIND, $kind );
+				if ( BFTD_Pay::NONE === $kind ) BFTD_Pay::withdraw_tutor( $user_id );
 			}
 		}
 
