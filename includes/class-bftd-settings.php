@@ -280,6 +280,7 @@ class BFTD_Settings {
 	private static function tab_pay() {
 		$session = (int) get_option( BFTD_Pay::OPT_SESSION, 0 );
 		$diag   = (int) get_option( BFTD_Pay::OPT_DIAGNOSIS, 0 );
+		$train  = (int) get_option( BFTD_Pay::OPT_TRAINING, 0 );
 		?>
 		<table class="form-table" role="presentation">
 			<tr>
@@ -295,6 +296,14 @@ class BFTD_Settings {
 				<td>
 					<input type="text" inputmode="decimal" class="regular-text" id="bftd_rate_diagnostic_default"
 						name="rate_diagnostic" value="<?php echo esc_attr( $diag ? number_format( $diag / 100, 2, '.', '' ) : '' ); ?>">
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="bftd_rate_training_default">Default training rate per hour</label></th>
+				<td>
+					<input type="text" inputmode="decimal" class="regular-text" id="bftd_rate_training_default"
+						name="rate_training" value="<?php echo esc_attr( $train ? number_format( $train / 100, 2, '.', '' ) : '' ); ?>">
+					<p class="description">What an hour of paid training pays. Training hours are added on the Payroll screen.</p>
 				</td>
 			</tr>
 		</table>
@@ -325,7 +334,7 @@ class BFTD_Settings {
 	}
 
 	private static function save_pay() {
-		foreach ( array( 'rate_session' => BFTD_Pay::OPT_SESSION, 'rate_diagnostic' => BFTD_Pay::OPT_DIAGNOSIS ) as $field => $option ) {
+		foreach ( array( 'rate_session' => BFTD_Pay::OPT_SESSION, 'rate_diagnostic' => BFTD_Pay::OPT_DIAGNOSIS, 'rate_training' => BFTD_Pay::OPT_TRAINING ) as $field => $option ) {
 			if ( ! isset( $_POST[ $field ] ) ) continue;
 			update_option( $option, BFTD_Pay::cents( wp_unslash( $_POST[ $field ] ) ) );
 		}

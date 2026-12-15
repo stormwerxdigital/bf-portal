@@ -35,7 +35,7 @@ class BFTD_Payroll {
 	public static function init() {
 		add_action( 'init', array( __CLASS__, 'register' ) );
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ), 23 );
-		foreach ( array( 'finalize', 'undo', 'adjust', 'sent', 'csv' ) as $a ) {
+		foreach ( array( 'finalize', 'undo', 'adjust', 'training', 'sent', 'csv' ) as $a ) {
 			add_action( 'admin_post_bftd_payroll_' . $a, array( __CLASS__, 'handle_' . $a ) );
 		}
 	}
@@ -137,7 +137,8 @@ class BFTD_Payroll {
 			if ( BFTD_Pay::PAID === $r['state'] ) continue;
 			$new[] = $id;
 			if ( 0 === $r['amount'] ) $zero++;
-			$lines[] = array( 'on' => $r['on'], 'kind' => $r['kind'], 'student' => $r['student'], 'amount' => $r['amount'], 'note' => $r['note'] );
+			$lines[] = array( 'on' => $r['on'], 'kind' => $r['kind'], 'student' => $r['student'], 'amount' => $r['amount'], 'note' => $r['note'],
+				'hours' => $r['hours'], 'rate' => $r['rate'] );
 		}
 
 		$before = self::zero(); $had = 0;
@@ -302,6 +303,33 @@ class BFTD_Payroll {
 		return $id;
 	}
 
+	/**
+	 * Paid training (Karl, 1.229.0): hours, in hundredths, at the person's
+	 * training rate per hour, approved as it is made. It is work like any
+	 * other, so vacation pay, deductions and statutory holiday averages all
+	 * include it. Returns the entry, or why there is none: 'missing' (no
+	 * person, date or hours), 'rate' (no training rate set), 'none' (not
+	 * paid through the portal).
+	 */
+	public static function training( $tutor, $on, $hours, $note ) {
+		$tutor = (int) $tutor; $hours = (int) $hours;
+		if ( ! $tutor || $hours <= 0 || $hours > 2400 || ! BFTD_Pay_Period::key_for( $on ) ) return 'missing';
+		if ( BFTD_Pay::NONE === BFTD_Pay::employment( $tutor ) ) return 'none';
+		$rate = BFTD_Pay::rate_for( $tutor, BFTD_Pay::TRAINING );
+		if ( $rate <= 0 ) return 'rate';
+		$id = BFTD_Pay::put( array( 'ref' => 'train:' . $tutor . ':' . uniqid( '', true ), 'source' => 0, 'tutor' => $tutor,
+			'student' => 0, 'kind' => BFTD_Pay::TRAINING, 'on' => $on, 'at' => '', 'hours' => $hours, 'rate' => $rate,
+			'amount' => (int) round( $rate * $hours / 100 ), 'note' => $note ) );
+		if ( ! $id ) return 'missing';
+		BFTD_Pay::decide( $id, BFTD_Pay::APPROVED );
+		return $id;
+	}
+
+	/** How a training line reads: "2.5 hours at $20.00 an hour". */
+	public static function training_text( $hours, $rate ) {
+		return BFTD_Stat_Pay::hours( $hours ) . ' at ' . BFTD_Pay::money( $rate ) . ' an hour';
+	}
+
 	/* ------------------------------------------------------------------ */
 	/* Handlers                                                            */
 	/* ------------------------------------------------------------------ */
@@ -338,6 +366,14 @@ class BFTD_Payroll {
 		$id = self::adjust( (int) self::asked( 'tutor' ), $on, BFTD_Pay::cents( self::asked( 'amount' ) ), self::asked( 'note' ) );
 		$period = BFTD_Pay_Period::key_for( $on );
 		self::back( array( 'period' => $period ? $period : self::asked( 'period' ), 'added' => $id ? 1 : 0 ) );
+	}
+
+	public static function handle_training() {
+		self::guard( 'training' );
+		$on = self::asked( 'on' );
+		$r = self::training( (int) self::asked( 'tutor' ), $on, BFTD_Pay::cents( self::asked( 'hours' ) ), self::asked( 'note' ) );
+		$period = BFTD_Pay_Period::key_for( $on );
+		self::back( array( 'period' => $period ? $period : self::asked( 'period' ), 'trained' => is_int( $r ) ? 'yes' : $r ) );
 	}
 
 	public static function handle_sent() {
@@ -465,6 +501,17 @@ class BFTD_Payroll {
 			if ( isset( $_GET['done'] ) ) echo '<div class="notice notice-success is-dismissible"><p>' . (int) $_GET['done'] . ' pay stubs made.' . ( ! empty( $_GET['held'] ) ? ' ' . (int) $_GET['held'] . ' left out: an entry is approved at $0.00.' : '' ) . '</p></div>';
 			if ( isset( $_GET['undone'] ) ) echo '<div class="notice notice-success is-dismissible"><p>' . (int) $_GET['undone'] . ' pay stubs removed. Their entries are approved again.</p></div>';
 			if ( isset( $_GET['added'] ) ) echo '<div class="notice notice-' . ( $_GET['added'] ? 'success' : 'error' ) . ' is-dismissible"><p>' . ( $_GET['added'] ? 'Added to the time card.' : 'Not added: choose a person, a date and an amount.' ) . '</p></div>';
+			if ( isset( $_GET['trained'] ) ) {
+				$said = array(
+					'yes'     => array( 'success', 'Training hours added to the time card.' ),
+					'rate'    => array( 'error', 'Not added: set a training rate per hour under Settings, Pay rates, or on their profile.' ),
+					'none'    => array( 'error', 'Not added: that person is not paid through the portal.' ),
+					'missing' => array( 'error', 'Not added: choose a person, a date and the hours (more than 0, up to 24).' ),
+				);
+				$k = sanitize_key( wp_unslash( $_GET['trained'] ) );
+				$k = isset( $said[ $k ] ) ? $k : 'missing';
+				echo '<div class="notice notice-' . esc_attr( $said[ $k ][0] ) . ' is-dismissible"><p>' . esc_html( $said[ $k ][1] ) . '</p></div>';
+			}
 			BFTD_Timecards::cra_reminder();
 			foreach ( array_unique( $warn ) as $w ) echo '<div class="notice notice-warning inline"><p>' . esc_html( $w ) . '</p></div>';
 			?>
@@ -538,6 +585,21 @@ class BFTD_Payroll {
 				self::form_open( 'undo', 'Undo the last pay run? Its pay stubs are removed and its entries go back to approved. Do this only if nobody has been paid from it.' );
 				echo '<input type="hidden" name="run" value="' . esc_attr( $last ) . '"><input type="hidden" name="period" value="' . esc_attr( $period ) . '"><p><button class="button">Undo the last pay run</button></p></form>';
 			} ?>
+
+			<h2>Paid training</h2>
+			<?php self::form_open( 'training' ); ?>
+				<input type="hidden" name="period" value="<?php echo esc_attr( $period ); ?>">
+				<p class="bftd-pr-pick">
+					<label>Person <select name="tutor"><option value="">Choose</option>
+						<?php foreach ( BFTD_Timecards::visible_tutors() as $uid ) echo '<option value="' . (int) $uid . '">' . esc_html( self::name( $uid ) ) . '</option>'; ?>
+					</select></label>
+					<label>Date <input type="date" name="on" value="<?php echo esc_attr( min( BFTD_Time::today(), BFTD_Pay_Period::end( $period ) ) ); ?>"></label>
+					<label>Hours <input type="text" inputmode="decimal" name="hours" class="small-text" placeholder="0.00"></label>
+					<label>What it was <input type="text" name="note" class="regular-text"></label>
+					<button class="button">Add</button>
+				</p>
+				<p class="description">Paid at their training rate per hour (their profile, or the default under Settings, Pay rates). Added as approved and paid with that date's pay period, with vacation pay and deductions like any other work.</p>
+			</form>
 
 			<h2>Extra pay or a correction</h2>
 			<?php self::form_open( 'adjust' ); ?>
@@ -633,6 +695,19 @@ class BFTD_Payroll {
 		return null;
 	}
 
+	/** What one line of a stub says it was for. */
+	public static function line_text( $l ) {
+		$text = BFTD_Pay::kind_label( $l['kind'] );
+		if ( BFTD_Pay::TRAINING === $l['kind'] && ! empty( $l['hours'] ) ) $text .= ', ' . self::training_text( $l['hours'], $l['rate'] ?? 0 );
+		if ( ! empty( $l['note'] ) && in_array( $l['kind'], array( BFTD_Pay::ADJUSTMENT, BFTD_Pay::TRAINING ), true ) ) $text .= ': ' . $l['note'];
+		return $text;
+	}
+
+	private static function has_training( $lines ) {
+		foreach ( (array) $lines as $l ) if ( BFTD_Pay::TRAINING === ( $l['kind'] ?? '' ) ) return true;
+		return false;
+	}
+
 	private static function render_stub( $id ) {
 		$s = self::visible_stub( $id );
 		if ( ! $s ) { echo '<div class="wrap"><p>That pay stub is not yours to see.</p></div>'; return; }
@@ -659,12 +734,12 @@ class BFTD_Payroll {
 				<tbody>
 				<?php foreach ( $s['lines'] as $l ) : ?>
 					<tr><td><?php echo esc_html( BFTD_Time::day( $l['on'], 'j M Y' ) ); ?></td>
-						<td><?php echo esc_html( BFTD_Pay::kind_label( $l['kind'] ) . ( $l['note'] && BFTD_Pay::ADJUSTMENT === $l['kind'] ? ': ' . $l['note'] : '' ) ); ?></td>
+						<td><?php echo esc_html( self::line_text( $l ) ); ?></td>
 						<td><?php echo self::m( $l['amount'] ); ?></td></tr>
 				<?php endforeach; ?>
 				</tbody>
 			</table>
-			<p class="description">Paid by the session and the reading diagnostic, at the rate shown for each. Items: <?php echo (int) count( $s['lines'] ); ?>.</p>
+			<p class="description">Paid by the session and the reading diagnostic<?php echo self::has_training( $s['lines'] ) ? ', and training by the hour' : ''; ?>, at the rate shown for each. Items: <?php echo (int) count( $s['lines'] ); ?>.</p>
 			<table class="widefat striped bftd-pr-t">
 				<thead><tr><th></th><th>This pay</th><th>Year to date</th></tr></thead>
 				<tbody>

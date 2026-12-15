@@ -53,6 +53,8 @@ class BFTD_Pay {
 	const STAT_EXTRA  = 'stat_extra';
 	/* Extra pay or a correction, added by somebody who approves pay (1.228.0). */
 	const ADJUSTMENT  = 'adjustment';
+	/* Paid training, entered in hours and paid by the hour (1.229.0). */
+	const TRAINING    = 'training';
 
 	/* Where an entry is up to. */
 	const PENDING  = 'pending';
@@ -70,10 +72,12 @@ class BFTD_Pay {
 	const META_KIND      = 'bftd_pay_kind';
 	const META_SESSION   = 'bftd_rate_session';
 	const META_DIAGNOSIS = 'bftd_rate_diagnostic';
+	const META_TRAINING  = 'bftd_rate_training';   // per hour
 
 	/* And the practice's defaults, for a tutor with nothing set. */
 	const OPT_SESSION   = 'bftd_rate_session_default';
 	const OPT_DIAGNOSIS = 'bftd_rate_diagnostic_default';
+	const OPT_TRAINING  = 'bftd_rate_training_default';   // per hour
 
 	/* How long each kind of work is, for the one calculation that needs
 	   hours rather than a count: the premium owed for working a statutory
@@ -150,11 +154,13 @@ class BFTD_Pay {
 	 * A cancelled or moved lesson is paid at the lesson rate, because the
 	 * tutor held the hour either way. What separates them from a lesson that
 	 * went ahead is not the money, it is that somebody has to say yes.
+	 *
+	 * Training is the one rate per hour rather than per piece of work.
 	 */
 	public static function rate_for( $user_id, $kind ) {
-		$per = ( self::DIAGNOSTIC === $kind )
-			? array( self::META_DIAGNOSIS, self::OPT_DIAGNOSIS )
-			: array( self::META_SESSION, self::OPT_SESSION );
+		if ( self::TRAINING === $kind ) $per = array( self::META_TRAINING, self::OPT_TRAINING );
+		elseif ( self::DIAGNOSTIC === $kind ) $per = array( self::META_DIAGNOSIS, self::OPT_DIAGNOSIS );
+		else $per = array( self::META_SESSION, self::OPT_SESSION );
 
 		// The tutor's own, in cents, or the practice's default. Both are
 		// stored as cents, so neither is converted on the way out and there
@@ -422,6 +428,7 @@ class BFTD_Pay {
 			self::STAT        => 'Statutory holiday',
 			self::STAT_EXTRA  => 'Worked a statutory holiday',
 			self::ADJUSTMENT  => 'Extra pay or correction',
+			self::TRAINING    => 'Paid training',
 		);
 		return isset( $all[ $kind ] ) ? $all[ $kind ] : 'Session';
 	}
@@ -429,6 +436,15 @@ class BFTD_Pay {
 	/** Which kinds an approver has to make a decision about before they pay. */
 	public static function needs_a_decision( $kind ) {
 		return in_array( $kind, array( self::CANCELLED, self::RESCHEDULED, self::STAT, self::STAT_EXTRA ), true );
+	}
+
+	/**
+	 * How long one entry took, in hundredths of an hour: training says so on
+	 * the entry, everything else is the length set for its kind.
+	 */
+	public static function hours_of( $row ) {
+		if ( self::TRAINING === $row['kind'] ) return (int) ( $row['hours'] ?? 0 );
+		return self::hours_for( $row['kind'] );
 	}
 
 	/** How long one of these takes, in hundredths of an hour. */
@@ -592,6 +608,7 @@ class BFTD_Pay {
 			'amount'  => (int) self::get( $entry_id, 'amount' ),
 			'state'   => self::state( $entry_id ),
 			'note'    => (string) self::get( $entry_id, 'note' ),
+			'hours'   => (int) self::get( $entry_id, 'hours' ),
 			'changed' => (string) self::get( $entry_id, 'changed' ),
 		);
 	}

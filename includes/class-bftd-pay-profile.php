@@ -56,6 +56,7 @@ class BFTD_Pay_Profile {
 		$began  = BFTD_Stat_Pay::started( $user->ID );
 		$session = get_user_meta( $user->ID, BFTD_Pay::META_SESSION, true );
 		$diag   = get_user_meta( $user->ID, BFTD_Pay::META_DIAGNOSIS, true );
+		$train  = get_user_meta( $user->ID, BFTD_Pay::META_TRAINING, true );
 		?>
 		<h2>Pay</h2>
 		<table class="form-table" role="presentation">
@@ -102,6 +103,14 @@ class BFTD_Pay_Profile {
 					<input type="text" inputmode="decimal" class="regular-text" id="bftd_rate_diagnostic"
 						name="bftd_rate_diagnostic" value="<?php echo esc_attr( self::shown( $diag ) ); ?>" placeholder="<?php echo esc_attr( self::shown( get_option( BFTD_Pay::OPT_DIAGNOSIS, '' ) ) ); ?>">
 					<p class="description">Left empty, the practice default is used.</p>
+				</td>
+			</tr>
+			<tr>
+				<th><label for="bftd_rate_training">Training rate per hour</label></th>
+				<td>
+					<input type="text" inputmode="decimal" class="regular-text" id="bftd_rate_training"
+						name="bftd_rate_training" value="<?php echo esc_attr( self::shown( $train ) ); ?>" placeholder="<?php echo esc_attr( self::shown( get_option( BFTD_Pay::OPT_TRAINING, '' ) ) ); ?>">
+					<p class="description">Left empty, the practice default is used. Training hours are added on the Payroll screen.</p>
 				</td>
 			</tr>
 			<?php self::payroll_rows( $user->ID ); ?>
@@ -211,7 +220,7 @@ class BFTD_Pay_Profile {
 			}
 		}
 
-		foreach ( array( 'bftd_rate_session' => BFTD_Pay::META_SESSION, 'bftd_rate_diagnostic' => BFTD_Pay::META_DIAGNOSIS ) as $field => $meta ) {
+		foreach ( array( 'bftd_rate_session' => BFTD_Pay::META_SESSION, 'bftd_rate_diagnostic' => BFTD_Pay::META_DIAGNOSIS, 'bftd_rate_training' => BFTD_Pay::META_TRAINING ) as $field => $meta ) {
 			if ( ! isset( $_POST[ $field ] ) ) continue;
 			$raw = trim( (string) wp_unslash( $_POST[ $field ] ) );
 			if ( '' === $raw ) { delete_user_meta( $user_id, $meta ); continue; }

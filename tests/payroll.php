@@ -283,4 +283,31 @@ BFTD_Fields::set($ls, 'session', 'session_date', '2026-12-06');
 BFTD_Fields::set($ls, 'session', 'delivered_by', '10');
 is(BFTD_Pay::record(get_post($ls)), 0, 'and a session they teach makes no entry');
 
+/* Paid training, by the hour (1.229.0). */
+is(BFTD_Payroll::training(7, '2026-11-24', 250, 'Orton-Gillingham'), 'rate', 'no training rate set: nothing is added at $0.00');
+update_option(BFTD_Pay::OPT_TRAINING, 2000);
+$tr = BFTD_Payroll::training(7, '2026-11-24', 250, 'Orton-Gillingham');
+check(is_int($tr), 'with a default rate it is added');
+$row = BFTD_Pay::row($tr);
+is(array($row['kind'], $row['state'], $row['hours'], $row['rate'], $row['amount']), array(BFTD_Pay::TRAINING, BFTD_Pay::APPROVED, 250, 2000, 5000), '2.5 hours at $20.00 an hour is $50.00, approved');
+update_user_meta(7, BFTD_Pay::META_TRAINING, '2550');
+is(BFTD_Pay::row(BFTD_Payroll::training(7, '2026-11-25', 150, ''))['amount'], 3825, 'their own rate wins: 1.5 hours at $25.50 is $38.25');
+is(BFTD_Pay::row($tr)['amount'], 5000, 'and an entry already made keeps its amount');
+is(BFTD_Payroll::training(7, '2026-11-25', 0, ''), 'missing', 'no hours, nothing added');
+is(BFTD_Payroll::training(7, '2026-11-25', 2500, ''), 'missing', 'nor more than a day');
+is(BFTD_Payroll::training(0, '2026-11-25', 100, ''), 'missing', 'nor with nobody chosen');
+is(BFTD_Payroll::training(10, '2026-11-25', 100, ''), 'none', 'nor for somebody not paid through the portal');
+$win = BFTD_Stat_Pay::window(7, '2026-11-24', '2026-11-25');
+is(array($win['wages'], count($win['days'])), array(8825, 2), 'training is wages and days worked for statutory holidays');
+$day = BFTD_Stat_Pay::on_the_day(7, '2026-11-11');
+BFTD_Payroll::training(7, '2026-11-11', 200, 'On Remembrance Day');
+is(BFTD_Stat_Pay::on_the_day(7, '2026-11-11')['extra'] - $day['extra'], 2550, 'two hours of training on a holiday earn half again: $25.50');
+$day = BFTD_Stat_Pay::on_the_day(7, '2026-09-30');
+BFTD_Payroll::training(7, '2026-09-30', 1300, 'A long day');
+is(BFTD_Stat_Pay::on_the_day(7, '2026-09-30')['extra'] - $day['extra'], 17850, 'and its own hours decide the twelfth: 12 at half again, 1 at double');
+$pv = BFTD_Payroll::preview(7, '2026-11-B', '2026-11-30');
+$tl = array_values(array_filter($pv['lines'], function ($l) { return BFTD_Pay::TRAINING === $l['kind']; }));
+is(count($tl), 2, 'both training entries are in that period\'s pay');
+is(BFTD_Payroll::line_text($tl[0]), 'Paid training, 2.5 hours at $20.00 an hour: Orton-Gillingham', 'and the pay stub says what it was');
+
 exit($fail ? 1 : 0);

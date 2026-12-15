@@ -166,10 +166,11 @@ class BFTD_Stat_Pay {
 
 		foreach ( BFTD_Pay::entries_between( $holiday, $holiday, $tutor_id ) as $id ) {
 			$row = BFTD_Pay::row( $id );
-			if ( ! in_array( $row['kind'], array( BFTD_Pay::TAUGHT, BFTD_Pay::DIAGNOSTIC ), true ) ) continue;
+			// Training on the holiday is hours worked on it too (1.229.0).
+			if ( ! in_array( $row['kind'], array( BFTD_Pay::TAUGHT, BFTD_Pay::DIAGNOSTIC, BFTD_Pay::TRAINING ), true ) ) continue;
 			if ( BFTD_Pay::DECLINED === $row['state'] ) continue;
 
-			$len = BFTD_Pay::hours_for( $row['kind'] );
+			$len = BFTD_Pay::hours_of( $row );
 			if ( $len <= 0 ) continue;
 
 			// Where this piece of work sits against the twelfth hour of the

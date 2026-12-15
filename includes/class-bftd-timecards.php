@@ -607,7 +607,10 @@ class BFTD_Timecards {
 				<?php if ( $flag ) : ?>
 					<span class="bftd-tc-flag">needs a decision</span>
 				<?php endif; ?>
-				<?php if ( BFTD_Pay::ADJUSTMENT === $r['kind'] && $r['note'] ) : ?>
+				<?php if ( BFTD_Pay::TRAINING === $r['kind'] && ! empty( $r['hours'] ) ) : ?>
+					<span class="description"><?php echo esc_html( BFTD_Payroll::training_text( $r['hours'], $r['rate'] ) ); ?></span>
+				<?php endif; ?>
+				<?php if ( in_array( $r['kind'], array( BFTD_Pay::ADJUSTMENT, BFTD_Pay::TRAINING ), true ) && $r['note'] ) : ?>
 					<span class="description"><?php echo esc_html( $r['note'] ); ?></span>
 				<?php endif; ?>
 				<?php if ( $r['changed'] ) : ?>
