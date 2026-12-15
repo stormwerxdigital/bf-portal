@@ -225,6 +225,22 @@ class BFTD_Payroll {
 		return $out;
 	}
 
+	/**
+	 * Every finalized run, newest first: its pay date, period, people and
+	 * totals, added up from its stubs (1.228.3).
+	 */
+	public static function runs() {
+		$out = array();
+		foreach ( self::stubs() as $s ) {
+			$k = $s['run'];
+			if ( ! isset( $out[ $k ] ) ) $out[ $k ] = array( 'run' => $k, 'pay_date' => $s['pay_date'], 'period' => $s['period'], 'stubs' => array(), 'sums' => self::zero() );
+			$out[ $k ]['stubs'][] = $s;
+			$out[ $k ]['sums'] = self::add( $out[ $k ]['sums'], $s );
+		}
+		uasort( $out, function ( $a, $b ) { return strcmp( $b['pay_date'] . $b['run'], $a['pay_date'] . $a['run'] ); } );
+		return $out;
+	}
+
 	/** The last run made, or ''. Only that one can be undone. */
 	public static function last_run() {
 		$last = '';
@@ -402,6 +418,7 @@ class BFTD_Payroll {
 	public static function render() {
 		if ( ! BFTD_Roles::is_staff() ) return;
 		if ( ! empty( $_GET['stub'] ) ) { self::render_stub( (int) $_GET['stub'] ); return; }
+		if ( ! empty( $_GET['run'] ) && BFTD_Pay::can_approve() ) { self::render_run( sanitize_text_field( wp_unslash( $_GET['run'] ) ) ); return; }
 		if ( ! BFTD_Pay::can_approve() ) { self::render_mine(); return; }
 
 		$period = self::asked( 'period' );
@@ -511,6 +528,9 @@ class BFTD_Payroll {
 				</tbody></table>
 			<?php else : ?><p>Nothing owed yet. It appears here when a pay run is finalized.</p><?php endif; ?>
 
+			<h2>Pay runs</h2>
+			<?php self::run_list(); ?>
+
 			<h2>Pay stubs</h2>
 			<?php self::stub_list( array_reverse( $stubs ), true );
 			$last = self::last_run();
@@ -552,6 +572,40 @@ class BFTD_Payroll {
 			echo '</tr>';
 		}
 		echo '</tbody></table></div>';
+	}
+
+	private static function run_list() {
+		$runs = self::runs();
+		if ( ! $runs ) { echo '<p>No pay runs yet. Each one is recorded here when it is finalized.</p>'; return; }
+		echo '<div class="bftd-pr-scroll"><table class="widefat striped bftd-pr-t"><thead><tr><th>Pay date</th><th>Period</th><th>People</th><th>Total pay</th><th>Deductions</th><th>Net pay</th><th>Employer share</th><th>Total cost</th><th>To the CRA</th><th></th></tr></thead><tbody>';
+		foreach ( $runs as $r ) {
+			$x = $r['sums'];
+			echo '<tr><td>' . esc_html( BFTD_Time::day( $r['pay_date'], 'j M Y' ) ) . '</td><td>' . esc_html( BFTD_Pay_Period::label( $r['period'] ) ) . '</td><td>' . (int) count( $r['stubs'] ) . '</td>';
+			foreach ( array( 'total', 'deductions', 'net', 'er_total', 'cost', 'remit' ) as $k ) echo '<td>' . self::m( $x[ $k ] ) . '</td>';
+			echo '<td><a href="' . esc_url( self::url( array( 'run' => $r['run'] ) ) ) . '">Open</a></td></tr>';
+		}
+		echo '</tbody></table></div>';
+	}
+
+	/** One run's record: who was paid what, and what it cost. */
+	private static function render_run( $run ) {
+		$all = self::runs();
+		if ( ! isset( $all[ $run ] ) ) { echo '<div class="wrap"><p>That pay run is not on record.</p></div>'; return; }
+		$r = $all[ $run ];
+		$rows = array();
+		foreach ( $r['stubs'] as $s ) $rows[] = array( 'name' => $s['name'] . ( $s['contractor'] ? ' (contractor)' : '' ), 'figures' => $s, 'stub' => $s['id'] );
+		?>
+		<div class="wrap bftd-wrap bftd-pr">
+			<p class="bftd-pr-noprint"><a href="<?php echo esc_url( self::url( array() ) ); ?>">&larr; Back</a>
+				<button class="button" onclick="window.print()">Print or save as PDF</button></p>
+			<h1>Pay run, <?php echo esc_html( BFTD_Time::day( $r['pay_date'], 'j F Y' ) ); ?></h1>
+			<p>Period <?php echo esc_html( BFTD_Pay_Period::label( $r['period'] ) ); ?>. Finalized <?php echo esc_html( substr( $r['run'], 0, 16 ) ); ?>.
+				CRA payment due <?php echo esc_html( BFTD_Time::day( BFTD_Payroll_Rates::due_date( $r['pay_date'] ), 'j F Y' ) ); ?>.</p>
+			<?php self::table( $rows, $r['sums'] ); ?>
+			<h2>Pay stubs in this run</h2>
+			<?php self::stub_list( $r['stubs'], true ); ?>
+		</div>
+		<?php
 	}
 
 	private static function stub_list( $stubs, $names ) {

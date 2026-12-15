@@ -3,7 +3,7 @@
 The parent portal and the tutor back end for bftutoring.com. Built on the
 Stormwerx Client Dashboard architecture, adapted to a tutoring practice.
 
-Version 1.228.2 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
+Version 1.228.3 · text domain `bftd` · prefix `BFTD_` · meta prefix `_bftd_`
 
 Source of truth: <https://github.com/stormwerxdigital/bf-portal>, branch `main`.
 The plugin header carries `GitHub Plugin URI` and `Primary Branch`, so Git
@@ -489,6 +489,7 @@ it and what it costs the practice.
 | **Contractors** | Paid the gross. No deductions, no employer share. |
 | **Not paid through the portal** | A choice under Engaged as. Their sessions make no time card entries, and choosing it takes their undecided ones off. |
 | **Running total** | Ready to pay, everything still waiting, year to date, and what is owed to the CRA and by when. Worked out on every load. |
+| **Records** | Every finalized run is listed under Pay runs, with its people and totals, and opens to its own page and pay stubs. Each person sees their own stubs. |
 | **Finalize** | Makes pay stubs and marks the entries paid. A second run in a period works the whole period out again and pays the difference. Only the last run can be undone. |
 | **Settings, Payroll** | Every tax and contribution figure, dated by the first pay date it applies to, so a new year is added beside the old. |
 

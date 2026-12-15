@@ -231,6 +231,14 @@ is($rem['2027-01-15']['owed'], $owed, 'owed by 15 January');
 check(BFTD_Payroll::mark_sent('2027-01-15'), 'marked as sent');
 is(BFTD_Payroll::remittances()['2027-01-15']['sent'], $owed, 'and remembered');
 
+/* Every run is on record, with its totals (1.228.3). */
+$runs = BFTD_Payroll::runs();
+is(count($runs), 2, 'both runs are recorded');
+$first = end($runs);
+is(array(count($first['stubs']), $first['sums']['net']), array(2, 113056 + 40000), 'the first run: two stubs and what they paid');
+$sum = 0; foreach ($runs as $r) $sum += $r['sums']['remit'];
+is($sum, BFTD_Payroll::remittances()['2027-01-15']['owed'], 'and the runs add up to what the CRA is owed');
+
 /* Undo takes back only the last run. */
 is(BFTD_Payroll::undo('not the last'), 0, 'an older or unknown run cannot be undone');
 is(BFTD_Payroll::undo(BFTD_Payroll::last_run()), 1, 'the last one can');
