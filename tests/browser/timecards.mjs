@@ -87,6 +87,26 @@ check(/\$135\.00 waiting/.test(head), 'and says separately what is still waiting
 check(0 < (await boss.$$('input[name="entry[]"]')).length, 'an approver has something to tick');
 check(0 < (await boss.$$('button[value="approved"]')).length, 'and something to press');
 
+/* Choosing every entry on a card at once (1.229.1). One card's box chooses
+   that card's rows and no other tutor's. */
+const ticks = (who) => boss.$$eval('.bftd-tc-sec', (secs, who) => {
+  const s = secs.find(x => new RegExp(who).test(x.querySelector('h2').textContent));
+  return [...s.querySelectorAll('input[name="entry[]"]')].map(i => i.checked);
+}, who);
+const allBox = '.bftd-tc-sec:has(h2:text-is("Laurel Sanders")) .bftd-tc-tickall';
+check(null !== await boss.$(allBox), 'each card has a box to choose all its entries');
+await boss.click(allBox);
+const laurel = await ticks('Laurel Sanders');
+check(laurel.length > 1 && laurel.every(Boolean), 'and it ticks every entry on that card');
+check((await ticks('Nina Okafor')).every(x => !x), 'and none on anybody else\'s');
+await boss.click('.bftd-tc-sec:has(h2:text-is("Laurel Sanders")) input[name="entry[]"] >> nth=0');
+const part = await boss.$eval(allBox, a => [a.checked, a.indeterminate]);
+check(!part[0] && part[1], 'untick one and the box shows only some are chosen');
+await boss.click(allBox);
+check((await ticks('Laurel Sanders')).every(Boolean), 'and pressing it again chooses them all');
+await boss.click(allBox);
+check((await ticks('Laurel Sanders')).every(x => !x), 'and once more clears them all');
+
 /* ------------------------------------------- the yearly CRA reminder ------ */
 /* The rates change every 1st of January and nothing in here can tell that it
    is working from last year's. The reminder is the first thing on the screen
@@ -129,6 +149,7 @@ check(null === await mine.$('.bftd-cra-notice'),
 check(/Kaine M/.test(text), 'their own students are named');
 
 check(0 === (await mine.$$('input[name="entry[]"]')).length, 'nothing to tick');
+check(0 === (await mine.$$('.bftd-tc-tickall')).length, 'and no box to tick them all');
 check(0 === (await mine.$$('button[value="approved"]')).length, 'nothing to approve');
 check(0 === (await mine.$$('button[value="declined"]')).length, 'nothing to decline');
 check(0 === (await mine.$$('.bftd-tc-only')).length, 'and no way to ask about another tutor');

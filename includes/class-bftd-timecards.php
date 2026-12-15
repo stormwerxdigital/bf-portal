@@ -539,8 +539,20 @@ class BFTD_Timecards {
 					</thead>
 					<tbody><?php foreach ( $rows as $r ) self::row( $r, false ); ?></tbody>
 				</table>
-			<?php else : ?>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<?php else :
+				// A paid row has no tick, so there is nothing for "all" to choose
+				// on a card that is all paid (1.229.1).
+				$tickable = 0;
+				foreach ( $rows as $r ) if ( BFTD_Pay::PAID !== $r['state'] ) $tickable++;
+				// The box above the ticks chooses or clears all of this card's;
+				// ticking rows one by one keeps it in step (on, off, or part).
+				$sync = "var a=this.querySelector('.bftd-tc-tickall');if(!a)return;"
+					. "var b=this.querySelectorAll('input[name=\"entry[]\"]');"
+					. "if(event.target===a){b.forEach(function(x){x.checked=a.checked});return}"
+					. "var n=0;b.forEach(function(x){if(x.checked)n++});"
+					. "a.checked=n===b.length;a.indeterminate=n>0&&n<b.length";
+				?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>"<?php echo ( $boss && $tickable ) ? ' onchange="' . esc_attr( $sync ) . '"' : ''; ?>>
 				<input type="hidden" name="action" value="bftd_pay_decide">
 				<input type="hidden" name="back" value="<?php echo esc_attr( $back ); ?>">
 				<?php wp_nonce_field( 'bftd_pay_decide' ); ?>
@@ -552,7 +564,8 @@ class BFTD_Timecards {
 					</colgroup>
 					<thead>
 						<tr>
-							<?php if ( $boss ) : ?><th class="bftd-tc-c"><span class="screen-reader-text">Choose</span></th><?php endif; ?>
+							<?php if ( $boss ) : ?><th class="bftd-tc-c"><?php if ( $tickable ) : ?><input type="checkbox" class="bftd-tc-tickall"
+								aria-label="<?php echo esc_attr( 'Choose every entry on ' . $name . '\'s card' ); ?>"><?php else : ?><span class="screen-reader-text">Choose</span><?php endif; ?></th><?php endif; ?>
 							<th>When</th>
 							<th>What</th>
 							<th>Student</th>
