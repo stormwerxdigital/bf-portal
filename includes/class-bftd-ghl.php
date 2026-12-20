@@ -88,8 +88,9 @@ class BFTD_GHL {
 	/**
 	 * Every hour while GoHighLevel is connected, and not at all when it is
 	 * not: a sync with no token would only fail every hour. A full run is
-	 * about one call for the students and one for each linked contact and
-	 * staff member, well inside GoHighLevel's limits.
+	 * about one call for the students, plus one for each linked contact and
+	 * staff member of the students whose people are due a read (once a day,
+	 * or when who they are linked to changes), well inside GoHighLevel's limits.
 	 */
 	public static function schedule() {
 		$old = wp_next_scheduled( self::OLD_CRON );
@@ -108,6 +109,10 @@ class BFTD_GHL {
 		// are read once, fresh, at the start of the run and shared by the two,
 		// instead of the whole list being read twice an hour.
 		self::$run_students = false;
+		// Only this run may reuse a student's people from an earlier read
+		// (Karl: "contact and user lookups daily instead of hourly"); Sync now,
+		// Link students and a student's own sync button still read them fresh.
+		self::$daily_people = true;
 		try {
 			self::sync( 0, 'the hourly sync' );
 			// Current and pending students come in by themselves (Karl, 1.217.4:
@@ -115,8 +120,12 @@ class BFTD_GHL {
 			if ( self::configured() ) self::import_missing( true );
 		} finally {
 			self::$run_students = null;
+			self::$daily_people = false;
 		}
 	}
+
+	/** True only inside the hourly run, where a student's people are read at most daily. */
+	private static $daily_people = false;
 
 	/**
 	 * The GoHighLevel students read fresh in this hourly run: null outside a
@@ -709,8 +718,17 @@ class BFTD_GHL {
 					if ( '' !== $m['error'] ) $row['error'] = $m['error'];
 					// Its caregivers, teachers and staff in GoHighLevel (1.176),
 					// the caregivers added by themselves (1.180).
-					$people = self::gather( $all['records'][ $rid ], $lookup );
-					self::keep_people( $sid, $people );
+					// In the hourly run a student whose people were read in the last
+					// day, and whose list of linked contacts and staff is the same,
+					// keeps what was read then: exactly what a read returning the
+					// same people would have left. A newly linked person still
+					// arrives within the hour; a change to someone's details waits
+					// for the daily read.
+					if ( ! self::reuse_people( $sid, $all['records'][ $rid ] ) ) {
+						$people = self::gather( $all['records'][ $rid ], $lookup );
+						self::keep_people( $sid, $people );
+						self::note_gathered( $sid, $all['records'][ $rid ] );
+					}
 					// Offered, never added by itself (owner's decision, 1.226.7). The
 					// sync used to make portal accounts for GoHighLevel contacts and
 					// link existing accounts by email, so whoever could put an email
@@ -950,6 +968,55 @@ class BFTD_GHL {
 			if ( $a === $b ) return;
 		}
 		update_post_meta( $sid, self::PEOPLE_KEY, $people );
+	}
+
+	/**
+	 * When a student's people were last read from GoHighLevel, and who its
+	 * record was linked to then: array( when, contacts, staff ). Written only
+	 * when they are read; PEOPLE_KEY's own "when" cannot say this, because it
+	 * is not rewritten when nothing about the people changed.
+	 */
+	const GATHERED_KEY = '_bftd_ghl_gathered';
+
+	/**
+	 * How long the hourly run keeps a student's people before reading them
+	 * again: a day, less a few minutes, because the hourly run never starts
+	 * at exactly the same second and a read a few seconds short of the day
+	 * would otherwise wait for the hour after.
+	 */
+	const PEOPLE_FOR = 85800;
+
+	/** Who a record is linked to, as compared between reads: its contact ids, sorted, and its staff. */
+	private static function linked_ids( $record ) {
+		$c = array_map( 'strval', (array) ( $record['contacts'] ?? array() ) );
+		sort( $c, SORT_STRING );
+		$s = array();
+		foreach ( (array) ( $record['staff'] ?? array() ) as $uid => $role ) $s[ (string) $uid ] = (string) $role;
+		return array( 'contacts' => $c, 'staff' => $s );
+	}
+
+	/**
+	 * May the hourly run keep this student's people as last read, without
+	 * asking GoHighLevel? Only inside the hourly run, only after a read in
+	 * the last day that went through without an error, and only while the
+	 * record links the same contacts and the same staff in the same roles.
+	 * The staff are compared in order and with their roles because both
+	 * come from the record, not the read, and end up in what is kept.
+	 */
+	private static function reuse_people( $sid, $record ) {
+		if ( ! self::$daily_people ) return false;
+		$had = self::people( $sid );
+		if ( ! is_array( $had ) || '' !== (string) ( $had['error'] ?? '' ) || '' !== (string) ( $had['staff_error'] ?? '' ) ) return false;
+		$g = get_post_meta( $sid, self::GATHERED_KEY, true );
+		if ( ! is_array( $g ) || empty( $g['when'] ) ) return false;
+		if ( time() - (int) $g['when'] >= self::PEOPLE_FOR ) return false;
+		$now = self::linked_ids( $record );
+		return $now['contacts'] === ( $g['contacts'] ?? null ) && $now['staff'] === ( $g['staff'] ?? null );
+	}
+
+	/** Note that this student's people were just read, and who its record linked to. */
+	private static function note_gathered( $sid, $record ) {
+		update_post_meta( $sid, self::GATHERED_KEY, array( 'when' => time() ) + self::linked_ids( $record ) );
 	}
 
 	/** The last full sync's time and the students it checked: array( when, ids ). */

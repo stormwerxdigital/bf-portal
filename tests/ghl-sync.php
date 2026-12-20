@@ -151,6 +151,8 @@ $GLOBALS['META'][11][BFTD_GHL::PEOPLE_KEY]['when'] = 1;
 BFTD_GHL::hourly();
 check(1 === $GLOBALS['META'][11][BFTD_GHL::PEOPLE_KEY]['when'], 'who GoHighLevel links a student to is not written again when only the time would change');
 $GLOBALS['META'][11][BFTD_GHL::PEOPLE_KEY]['contacts'] = array(array('id' => 'OLD'));
+// Read again by the hourly run only once its daily read is due (Karl, "contact and user lookups daily instead of hourly").
+$GLOBALS['META'][11][BFTD_GHL::GATHERED_KEY]['when'] = 1;
 BFTD_GHL::hourly();
 check(1 !== $GLOBALS['META'][11][BFTD_GHL::PEOPLE_KEY]['when'] && array() === $GLOBALS['META'][11][BFTD_GHL::PEOPLE_KEY]['contacts'], 'and is written when it differs');
 check(BFTD_GHL::checked_at(11) > 0 && 0 === BFTD_GHL::checked_at(12) && 0 === BFTD_GHL::checked_at(999), 'a full sync keeps once which students it checked, and when; one GoHighLevel no longer has is not among them');

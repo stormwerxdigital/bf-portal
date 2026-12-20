@@ -11,7 +11,8 @@
  * a banner and review drafts on Brilliant Futures, Invoices: change the
  * sessions, rate, due date or note, discard it, or send it. Sending creates
  * the invoice in GoHighLevel for the family's contact and emails it from
- * there. Every hour the portal asks GoHighLevel about invoices it sent; one
+ * there. Every hour the portal asks GoHighLevel about invoices it sent in
+ * the last two weeks, and once a day about older ones still unpaid; one
  * paid adds its sessions to Sessions purchased, so Attending to moves out.
  *
  * One draft for each end date: a student whose Attending to moves gets a new
@@ -352,22 +353,70 @@ class BFTD_Invoices {
 	/**
 	 * Ask GoHighLevel about each invoice sent and not yet paid. Paid adds its
 	 * sessions to Sessions purchased, once; void marks it discarded.
+	 *
+	 * Karl: "old unpaid invoices: hourly for the first two weeks, then
+	 * daily". One sent less than two weeks ago is asked about every time;
+	 * an older one at most once a day, going by the "checked" time kept on
+	 * it. $every asks about all of them, whatever their age.
 	 */
-	public static function check_paid() {
+	public static function check_paid( $every = false ) {
 		if ( ! class_exists( 'BFTD_GHL' ) || ! BFTD_GHL::configured() ) return 0;
-		$n    = 0;
-		$seen = array();   // GoHighLevel invoice id => its answer, so one is asked about once a run
+		$n       = 0;
+		$now     = time();
+		$seen    = array();   // GoHighLevel invoice id => its answer, so one is asked about once a run
+		$checked = array();   // old invoices asked about, id => when, kept on them at the end
 		foreach ( self::all() as $inv ) {
 			if ( 'sent' !== $inv['status'] || '' === (string) $inv['ghl_id'] ) continue;
+			$old = self::is_old( $inv, $now );
+			if ( ! $every && $old && $now - (int) ( $inv['checked'] ?? 0 ) < self::OLD_EVERY ) continue;
 			$gid = (string) $inv['ghl_id'];
 			if ( ! isset( $seen[ $gid ] ) ) $seen[ $gid ] = BFTD_GHL::request( 'GET', '/invoices/' . rawurlencode( $gid ), array( 'altId' => BFTD_GHL::location(), 'altType' => 'location' ), null, '2021-07-28' );
 			list( $code, $data, $err ) = $seen[ $gid ];
+			// A failed read is not a check: it is asked about again next hour.
 			if ( '' !== $err ) continue;
+			if ( $old ) $checked[ (int) $inv['id'] ] = $now;
 			$st = (string) ( $data['status'] ?? ( $data['invoice']['status'] ?? '' ) );
 			if ( 'paid' === $st ) { self::mark_paid( $inv['id'] ); $n++; }
 			elseif ( 'void' === $st ) { $inv['status'] = 'void'; self::put( $inv ); }
 		}
+		self::keep_checked( $checked );
 		return $n;
+	}
+
+	/** How old a sent invoice is before it is asked about only daily: two weeks. */
+	const OLD_AFTER = 1209600;
+
+	/**
+	 * How often an old one is asked about: a day, less a few minutes, as the
+	 * hourly run never starts at exactly the same second each day.
+	 */
+	const OLD_EVERY = 85800;
+
+	/**
+	 * Sent two weeks ago or more, by the time it was sent. One with no sent
+	 * time is treated as new, so it is still asked about every hour.
+	 */
+	private static function is_old( $inv, $now ) {
+		$sent = (int) ( $inv['sent'] ?? 0 );
+		return $sent > 0 && $now - $sent >= self::OLD_AFTER;
+	}
+
+	/**
+	 * The time each old invoice was asked about, kept on it in one write for
+	 * the whole run. Only invoices still sent get it: one marked paid or
+	 * discarded in this run is never asked about again. New invoices are
+	 * asked about every hour anyway, so nothing is written for them.
+	 */
+	private static function keep_checked( $checked ) {
+		if ( ! $checked ) return;
+		$l = self::all();
+		$changed = false;
+		foreach ( $checked as $id => $when ) {
+			if ( ! isset( $l[ $id ] ) || 'sent' !== $l[ $id ]['status'] ) continue;
+			$l[ $id ]['checked'] = $when;
+			$changed = true;
+		}
+		if ( $changed ) update_option( self::OPTION, $l, false );
 	}
 
 	public static function mark_paid( $id ) {
