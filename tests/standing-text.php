@@ -136,7 +136,7 @@ check(false === BFTD_Fields::has_value('&nbsp;'), 'while a non-breaking space is
 /* Store the words and a later change to the practice's wording would reach
    every future report and none of the ones already written. */
 check(1 === preg_match(
-  '/if \( null !== \$fallback && \$after\[ \$key \] === \$fallback \) \{\s*\$after\[ \$key \] = \x27\x27;/',
+  '/if \( null !== \$fallback && \$after\[ \$key \] === \$fallback \) \{\s*\$keep = \x27\x27;/',
   $fields), 'saving the standard wording back stores nothing');
 
 /* ---- and a way back once it has been reworded ---- */

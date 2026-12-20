@@ -34,13 +34,13 @@ check(false !== strpos($draw(8), 'The diagnostic showed the student&#8217;s stre
 
 // As the editor sends it back: no paragraph tags, characters for entities.
 $copy = function ($html) { return html_entity_decode(strip_tags($html), ENT_QUOTES, 'UTF-8'); };
-$before = BFTD_Schema::plan_intro_before()[0];
+$before = str_replace('[Name]&#8217;s strengths and the areas that need more support.', 'where your child is strong and where they need support.', BFTD_Schema::plan_intro());
 check(0 === strpos($before, '<p>The diagnostic showed where your child is strong and where they need support. This plan turns'), 'the earlier wording is known');
 $GLOBALS['META'][7][$k] = $copy($before);
 check(false !== strpos($draw(7), 'showed Ada&#8217;s strengths'), 'a report holding only a copy of the earlier wording reads the new one');
 $GLOBALS['META'][7][$k] = $copy(BFTD_Schema::plan_intro());
 BFTD_Settings::$text["$S.intro"] = '<p>Our own words for [Name].</p>';
-check(BFTD_Fields::get(7, $S, 'intro', $f) === $GLOBALS['META'][7][$k], 'a copy of something else than the wording in use is somebody\'s choice, and is kept');
+check('<p>Our own words for [Name].</p>' === BFTD_Fields::get(7, $S, 'intro', $f), 'a copy of the shipped wording follows the practice\'s own (1.232.0)');
 $GLOBALS['META'][7][$k] = 'Our own words for [Name].';
 check('<p>Our own words for [Name].</p>' === BFTD_Fields::get(7, $S, 'intro', $f) && false !== strpos($draw(7), 'Our own words for Ada.'), 'the practice\'s own wording is followed, name and all');
 BFTD_Settings::$text = array();

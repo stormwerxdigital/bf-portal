@@ -183,20 +183,41 @@ class BFTD_Fields {
 	}
 
 	/**
-	 * Is this stored wording only a copy of the standing wording, now or as
-	 * it was (1.231.0)? The editor drops paragraph tags and writes entities
-	 * as characters, so the copy is never letter for letter the original.
-	 * Asked only of fields that say what they used to read. Markup somebody
-	 * added, such as bold, is a change and is kept.
+	 * What a save keeps for standing wording nobody changed (1.232.0). It
+	 * reads as nothing, so the report follows the practice's wording. It is
+	 * there at all because a section of nothing but standing wording, such as
+	 * the recommended approach, is shown to a family only once a save has
+	 * kept it: see section_has_content().
+	 */
+	const STANDARD = '<!-- standard wording -->';
+
+	/**
+	 * Wording as it compares: the words and the formatting, whatever an
+	 * editor does to the HTML. It drops paragraph tags, writes entities as
+	 * characters, moves white space and reorders a link's attributes.
+	 */
+	public static function flat_wording( $html ) {
+		$html = preg_replace( '#</?p\b[^>]*>|<br\s*/?>#i', '', (string) $html );
+		$html = preg_replace_callback( '#<([a-z][a-z0-9]*)(\s[^>]*)>#i', function ( $m ) {
+			preg_match_all( '#[a-z-]+\s*=\s*"[^"]*"#i', $m[2], $a );
+			sort( $a[0] );
+			return '<' . $m[1] . ' ' . implode( ' ', $a[0] ) . '>';
+		}, $html );
+		return preg_replace( '/[\s\x{00a0}]+/u', '', html_entity_decode( $html, ENT_QUOTES, 'UTF-8' ) );
+	}
+
+	/**
+	 * Is this only a copy of the standing wording: the practice's, the
+	 * plugin's, or one the plugin shipped before (1.231.0 for the plan's
+	 * opening, 1.232.0 for all of it)? Bold or a word somebody changed on
+	 * purpose is a change, and is kept.
 	 */
 	private static function is_untouched( $val, $section_id, $field_key, $field ) {
-		if ( empty( $field['shipped_before'] ) || ! is_string( $val ) ) return false;
-		$flat = function ( $html ) {
-			$html = preg_replace( '#</?p[^>]*>|<br\s*/?>#i', ' ', (string) $html );
-			return trim( preg_replace( '/\s+/u', ' ', html_entity_decode( $html, ENT_QUOTES, 'UTF-8' ) ) );
-		};
-		$known = array_merge( (array) $field['shipped_before'], array( (string) self::fallback( $section_id, $field_key, $field ) ) );
-		return in_array( $flat( $val ), array_map( $flat, $known ), true );
+		if ( ! isset( $field['shipped'] ) || ! is_string( $val ) ) return false;
+		$flat = self::flat_wording( $val );
+		if ( $flat === self::flat_wording( self::fallback( $section_id, $field_key, $field ) ) ) return true;
+		if ( $flat === self::flat_wording( $field['shipped'] ) ) return true;
+		return in_array( md5( $flat ), BFTD_Schema::shipped_before( $section_id . '.' . $field_key ), true );
 	}
 
 	/**
@@ -499,7 +520,13 @@ class BFTD_Fields {
 			// and showing it to a family would be showing them an explanation
 			// of an assessment nobody did.
 			$fb = $section ? self::fallback( $section_id, $key, $section['fields'][ $key ] ) : null;
-			if ( null !== $fb && $v === $fb ) continue;
+			if ( null !== $fb && $v === $fb ) {
+				// Unless a senior manager's save kept it, which is what shows
+				// a section of standing wording alone (1.232.0).
+				if ( null === self::$fixture && isset( $field['shipped'] )
+					&& '' !== trim( (string) get_post_meta( $post_id, BFTD_Schema::meta_key( $section_id, $key ), true ) ) ) return true;
+				continue;
+			}
 			if ( self::has_value( $v ) ) return true;
 		}
 		return false;
@@ -1865,6 +1892,7 @@ class BFTD_Fields {
 				self::$attach_record = (int) $post_id;
 				self::$attach_kept   = self::attachment_ids_in( $before[ $key ], $field );
 
+				$keep = null;   // what is stored, where it is not what it reads as
 				if ( 'rows' === $type ) {
 					$raw   = isset( $posted_rows[ $section_id ][ $key ] ) ? (array) $posted_rows[ $section_id ][ $key ] : array();
 					$after[ $key ] = self::sanitize_rows( $raw, $field['columns'] );
@@ -1878,13 +1906,20 @@ class BFTD_Fields {
 					// copy of it. Store the words and a later change to the
 					// practice's wording would reach every future report and
 					// none of the ones already written.
+					//
+					// The editor never sends it back letter for letter, so it
+					// is compared as a person would (1.232.0). The history
+					// reads the wording, not how it is kept.
 					$fallback = self::fallback( $section_id, $key, $field );
 					if ( null !== $fallback && $after[ $key ] === $fallback ) {
-						$after[ $key ] = '';
+						$keep = '';
+					} elseif ( self::is_untouched( $after[ $key ], $section_id, $key, $field ) ) {
+						$keep = self::STANDARD;
+						$after[ $key ] = $fallback;
 					}
 				}
 
-				update_post_meta( $post_id, BFTD_Schema::meta_key( $section_id, $key ), $after[ $key ] );
+				update_post_meta( $post_id, BFTD_Schema::meta_key( $section_id, $key ), null === $keep ? $after[ $key ] : $keep );
 				// What it read from the list it took over is now saved in it.
 				if ( ! empty( $field['merge_from'] ) ) delete_post_meta( $post_id, BFTD_Schema::meta_key( $section_id, $field['merge_from'] ) );
 			}

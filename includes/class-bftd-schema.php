@@ -181,11 +181,24 @@ class BFTD_Schema {
 	}
 
 	/**
-	 * The opening as it read from 1.224.0 to 1.230.0. A report a senior
-	 * manager saved then holds a copy of it, which is not a reword.
+	 * Standing wording the plugin shipped before, by field, as md5 of
+	 * BFTD_Fields::flat_wording(). A report holding a copy of one was not
+	 * reworded, so it follows the wording in use. When shipped wording
+	 * changes, add the hash of what it replaced here (tests/standing-copies.php
+	 * fails until the new one is recorded too).
 	 */
-	public static function plan_intro_before() {
-		return array( str_replace( '[Name]&#8217;s strengths and the areas that need more support.', 'where your child is strong and where they need support.', self::plan_intro() ) );
+	public static function shipped_before( $key ) {
+		$before = array(
+			'dxsec-1.body' => array( 'bab512f5ff7fe361bf68b60544f63860', '63e43954ff6987db5235d62eca0e7b06', 'ec14e3c52c5c639eef4f27f2e6fa039b' ),
+			'dxsec-1.method' => array( '9defe461e2a161f73422b2a31194d90b', '62050dfee47ea54509212be638cae62d' ),
+			'dxsec-2.body' => array( '235142d9390804b002023282fca2ef9d', 'f408d4ee0438613326ee2ac54be47059' ),
+			'dxsec-2.method' => array( '2783e3a1fe6ea4af4fd6381df71dec12' ),
+			'dxsec-3.body' => array( 'f6a39e4aa572da166082eb5cd35c9868', '716568b01fc0cff493c293e767d434c5', 'a5ce4fc0d45bf8c4d7ee8db7af9fe5e7' ),
+			'dxsec-3.method' => array( 'ce03b8aac908237ca9c99c1e0f2f165e' ),
+			'dxsec-6.body' => array( 'ae56e13ad88e9e4641196ff543fca8fb', 'd2af459919628c3c28a7b100a2a04e2a', '7aed56fddb9bae6eaa92648abc625ec3' ),
+			'sec-instructional-plan.intro' => array( '7a31da35e14f72b7f41fb0b80bd4d439' ),
+		);
+		return isset( $before[ $key ] ) ? $before[ $key ] : array();
 	}
 
 	public static function plan_master() {
@@ -2362,7 +2375,6 @@ class BFTD_Schema {
 					'label'     => 'Before the plan',
 					'help'      => 'The same on every diagnostic, above the plan\'s list. Changed for every report under Settings, Report wording.',
 					'shipped'   => self::plan_intro(),
-					'shipped_before' => self::plan_intro_before(),
 					'settings_note'  => '[Name] is filled in with the student\'s first name.',
 				),
 				'lines'     => array(
