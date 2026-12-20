@@ -2446,6 +2446,13 @@ class BFTD_MetaBoxes {
 				echo '<div class="notice notice-warning"><p><strong>Kept as a draft.</strong> '
 					. 'This session is marked Pending. Everything you wrote has been saved. '
 					. 'Change What happened once it is decided and publish, and the family will see it then.</p></div>';
+			} elseif ( 'blank' === $what ) {
+				// Nothing blank reaches a family (Karl, 1.234.0).
+				echo '<div class="notice notice-warning"><p><strong>Kept as a draft.</strong> '
+					. ( 'diagnostic' === $missing
+						? 'Nothing has been filled in on any of the six assessments yet, so there is nothing for the family to read. '
+						: 'This session says it went ahead, and nothing has been filled in about it: no activities, notes, homework, texts or work samples. ' )
+					. 'Fill it in and publish, and the family will see it then.</p></div>';
 			} elseif ( 'unlinked' === $what ) {
 				echo '<div class="notice notice-warning"><p><strong>Kept as a draft.</strong> '
 					. 'This session is not linked to an appointment, and its date and time come from one. '
