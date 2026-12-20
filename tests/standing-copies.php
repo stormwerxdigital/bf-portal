@@ -3,9 +3,9 @@ if ( 'cli' !== PHP_SAPI ) { exit; } // Tests run from the command line only; ove
 /*
  * Standing wording stays joined to the practice's copy (1.232.0). The editor
  * hands every paragraph back slightly rewritten, so a senior manager's save
- * used to store a copy on the report, and later wording never reached it.
- * Which sections a family sees must not change with it: a stored copy is what
- * shows a section of standing wording alone. Made-up values only.
+ * used to store a copy on the report, and later wording never reached it. A
+ * stored copy is not work somebody did either: it does not show a section
+ * nobody filled in (Karl, 1.233.0). Made-up values only.
  */
 require __DIR__ . '/wp-stubs.php';
 define('BFTD_PATH', dirname(__DIR__) . '/');
@@ -64,17 +64,28 @@ check($get(1, $x) === $x[2]['shipped'], 'a copy of wording the plugin shipped be
 echo "\nWhich sections a family sees:\n";
 $GLOBALS['META'] = array();
 $r = $std['sec-recommended-approach.body'];
-check(!BFTD_Fields::section_has_content(3, $r[0]), 'a section of standing wording alone waits, as before');
-$put(3, $r, editor($r[2]['shipped']));
-check(BFTD_Fields::section_has_content(3, $r[0]), 'a report already holding a copy goes on showing it');
+check(BFTD_Fields::section_has_content(3, $r[0]), 'the recommended approach is on every diagnostic, whoever saved it (Karl, 1.233.0)');
+check(array('sec-assessment-overview', 'sec-recommended-approach') === array_keys(array_filter(BFTD_Schema::sections(), function ($s) { return !empty($s['always']); })), 'with the overview, and no other section');
+$w = $std['dxsec-6.body'];
+check(!BFTD_Fields::section_has_content(3, $w[0]), 'an assessment with only its standing wording waits, as before');
+$put(3, $w, editor($w[2]['shipped']));
+check(!BFTD_Fields::section_has_content(3, $w[0]), 'and so it does on a report holding a copy of it');
+$put(3, $w, 'Written for this child.');
+check(BFTD_Fields::section_has_content(3, $w[0]), 'wording written for this child shows it');
+$put(3, $w, '');
+$put(3, array('dxsec-6', 'body_after'), '<p>Seen today.</p>');
+check(BFTD_Fields::section_has_content(3, $w[0]), 'and so do notes');
 
 echo "\nA senior manager's save:\n";
 $types = array(); foreach (array('bftd_assessment', 'assessment') as $t) if (BFTD_Schema::sections_for_post_type($t)) $types[] = $t;
 $save = function ($id, $x, $v) use ($types) { $GLOBALS['LOG'] = array(); $_POST = array('bftd' => array($x[0] => array($x[1] => $v))); BFTD_Fields::save_post($id, $types[0]); };
 $save(4, $r, editor($r[2]['shipped']));
 $raw = $GLOBALS['META'][4][BFTD_Schema::meta_key($r[0], $r[1])] ?? null;
-check(BFTD_Fields::STANDARD === $raw && $get(4, $r) === $r[2]['shipped'], 'keeps no copy of wording left alone');
-check(BFTD_Fields::section_has_content(4, $r[0]), 'and the section is shown, as a save has always shown it');
+check('' === $raw && $get(4, $r) === $r[2]['shipped'], 'keeps no copy of wording left alone');
+$save(5, $w, editor($w[2]['shipped']));
+check(!BFTD_Fields::section_has_content(5, $w[0]), 'and does not show a section nobody filled in');
+$put(5, $w, '<!-- standard wording -->');
+check($get(5, $w) === $w[2]['shipped'] && !BFTD_Fields::section_has_content(5, $w[0]), 'nor does what 1.232.0 stored in its place');
 check(array() === $GLOBALS['LOG'], 'with no edit in the history that nobody made');
 BFTD_Settings::$text['sec-recommended-approach.body'] = '<p>First.</p>';
 $save(4, $r, 'First.');

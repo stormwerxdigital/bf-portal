@@ -183,15 +183,6 @@ class BFTD_Fields {
 	}
 
 	/**
-	 * What a save keeps for standing wording nobody changed (1.232.0). It
-	 * reads as nothing, so the report follows the practice's wording. It is
-	 * there at all because a section of nothing but standing wording, such as
-	 * the recommended approach, is shown to a family only once a save has
-	 * kept it: see section_has_content().
-	 */
-	const STANDARD = '<!-- standard wording -->';
-
-	/**
 	 * Wording as it compares: the words and the formatting, whatever an
 	 * editor does to the HTML. It drops paragraph tags, writes entities as
 	 * characters, moves white space and reorders a link's attributes.
@@ -490,6 +481,7 @@ class BFTD_Fields {
 	/** Does a section have anything at all worth showing? */
 	public static function section_has_content( $post_id, $section_id ) {
 		$section = BFTD_Schema::section( $section_id );
+		if ( ! empty( $section['always'] ) ) return true;
 
 		/*
 		 * A section built from the lessons has no stored fields of its own, so
@@ -520,13 +512,9 @@ class BFTD_Fields {
 			// and showing it to a family would be showing them an explanation
 			// of an assessment nobody did.
 			$fb = $section ? self::fallback( $section_id, $key, $section['fields'][ $key ] ) : null;
-			if ( null !== $fb && $v === $fb ) {
-				// Unless a senior manager's save kept it, which is what shows
-				// a section of standing wording alone (1.232.0).
-				if ( null === self::$fixture && isset( $field['shipped'] )
-					&& '' !== trim( (string) get_post_meta( $post_id, BFTD_Schema::meta_key( $section_id, $key ), true ) ) ) return true;
-				continue;
-			}
+			// A copy a manager's save once stored reads as the standing text,
+			// so it does not count either (Karl, 1.233.0).
+			if ( null !== $fb && $v === $fb ) continue;
 			if ( self::has_value( $v ) ) return true;
 		}
 		return false;
@@ -1914,7 +1902,7 @@ class BFTD_Fields {
 					if ( null !== $fallback && $after[ $key ] === $fallback ) {
 						$keep = '';
 					} elseif ( self::is_untouched( $after[ $key ], $section_id, $key, $field ) ) {
-						$keep = self::STANDARD;
+						$keep = '';
 						$after[ $key ] = $fallback;
 					}
 				}

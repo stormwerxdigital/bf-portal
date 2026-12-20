@@ -1317,6 +1317,8 @@ class BFTD_Schema {
 		 * ------------------------------------------------------------- */
 
 		$s['sec-assessment-overview'] = array(
+			// At the top of every diagnostic, whatever else is filled in (1.233.0).
+			'always'  => true,
 			'screen'  => self::SCREEN_REPORT,
 			'label'   => 'Assessment overview',
 			'eyebrow' => 'Start here',
@@ -2345,6 +2347,9 @@ class BFTD_Schema {
 			'screen'  => self::SCREEN_REPORT,
 			'label'   => 'Recommended approach',
 			'eyebrow' => 'The plan',
+			// On every diagnostic, whoever saved it (Karl, 1.233.0). It is only
+			// standing wording, which otherwise counts as not started.
+			'always'  => true,
 			'thread'  => true,
 			'fields'  => array(
 				// Standing wording, as the overview is (Laurel, 1.166).
