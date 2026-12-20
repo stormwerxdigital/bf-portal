@@ -163,6 +163,8 @@ $GLOBALS['META'][12] = array('_bftd_assigned_staff' => array(5));
 $lone = MB::cancelled_by_options(0, 12);
 check(isset($lone['family']) && 'Client' === $lone['family'] && isset($lone['5']),
   'a student with no client account linked offers Client beside the tutor, got ' . json_encode($lone));
+check('Student' === ($lone['student'] ?? '') && 'Other' === ($lone['other'] ?? '') && 'Student' === ($picked['student'] ?? ''), 'Student and Other are offered for every student (1.231.0)');
+check('Student' === BFTD_CPT::cancelled_by_label('student', 12) && 'Other' === BFTD_CPT::cancelled_by_label('other', 12), 'and the report reads them');
 check('Family' === BFTD_CPT::cancelled_by_label('family', 12), 'which the report reads as it always read that answer');
 
 /* ---- and it cannot be published without them ---- */

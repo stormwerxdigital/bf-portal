@@ -160,7 +160,7 @@ class BFTD_Fields {
 		// to the person looking at them, so both get the standing wording
 		// back. Testing for '' alone meant the wording appeared once and was
 		// gone for good the first time anybody pressed Update.
-		if ( self::has_value( $val ) ) return $val;
+		if ( self::has_value( $val ) && ! self::is_untouched( $val, $section_id, $field_key, $field ) ) return $val;
 
 		$fallback = self::fallback( $section_id, $field_key, $field );
 		return ( null === $fallback ) ? $val : $fallback;
@@ -180,6 +180,35 @@ class BFTD_Fields {
 		if ( '' !== $who ) return str_replace( '[Name]', esc_html( $who ), $html );
 		$html = preg_replace( '/(^|[.:!?](?:<\/[a-z]+>)?\s+)((?:<[a-z]+>)*)\[Name\]/i', '$1$2The student', $html );
 		return str_replace( '[Name]', 'the student', $html );
+	}
+
+	/**
+	 * Is this stored wording only a copy of the standing wording, now or as
+	 * it was (1.231.0)? The editor drops paragraph tags and writes entities
+	 * as characters, so the copy is never letter for letter the original.
+	 * Asked only of fields that say what they used to read. Markup somebody
+	 * added, such as bold, is a change and is kept.
+	 */
+	private static function is_untouched( $val, $section_id, $field_key, $field ) {
+		if ( empty( $field['shipped_before'] ) || ! is_string( $val ) ) return false;
+		$flat = function ( $html ) {
+			$html = preg_replace( '#</?p[^>]*>|<br\s*/?>#i', ' ', (string) $html );
+			return trim( preg_replace( '/\s+/u', ' ', html_entity_decode( $html, ENT_QUOTES, 'UTF-8' ) ) );
+		};
+		$known = array_merge( (array) $field['shipped_before'], array( (string) self::fallback( $section_id, $field_key, $field ) ) );
+		return in_array( $flat( $val ), array_map( $flat, $known ), true );
+	}
+
+	/**
+	 * The rows of a checklist for one report: the ones offered now, then any
+	 * since retired that this report already answered (1.231.0).
+	 */
+	public static function checklist_rows( $field, $saved ) {
+		$rows = (array) $field['rows'];
+		foreach ( (array) ( $field['retired_rows'] ?? array() ) as $rid => $label ) {
+			if ( is_array( $saved ) && ! empty( $saved[ $rid ] ) ) $rows[ $rid ] = $label;
+		}
+		return $rows;
 	}
 
 	/** The first name of a report's student, or '' (1.224.0). */
@@ -1017,7 +1046,7 @@ class BFTD_Fields {
 				<span class="bftd-locked-tag">Set by <?php echo esc_html( $who ); ?></span>
 			</label>
 			<div class="bftd-locked-box">
-				<?php echo wp_kses_post( wpautop( $value ) ); ?>
+				<?php echo wp_kses_post( self::with_name( wpautop( $value ), self::first_name_of( $post_id ) ) ); ?>
 			</div>
 			<p class="description">This wording is the same on every report, so it is not edited here.</p>
 		</div>
@@ -1274,7 +1303,7 @@ class BFTD_Fields {
 					<span><?php echo esc_html( $head['value'] ); ?></span>
 					<span>Notes</span>
 				</div>
-				<?php foreach ( $field['rows'] as $rid => $label ) :
+				<?php foreach ( self::checklist_rows( $field, $saved ) as $rid => $label ) :
 					$id   = 'bftd_' . str_replace( '-', '_', $section_id ) . '_' . $key . '_' . $rid;
 					$row  = isset( $saved[ $rid ] ) && is_array( $saved[ $rid ] ) ? $saved[ $rid ] : array();
 					$val  = isset( $row['value'] ) ? (string) $row['value'] : '';
@@ -2026,9 +2055,10 @@ class BFTD_Fields {
 				// Only the rows the schema declares, and only the answers it
 				// offers. Nothing posted can add a finding to a family's
 				// report or answer one with a word nobody chose.
-				$out = array();
+				$out  = array();
+				$rows = self::checklist_rows( $field, $field['stored'] ?? array() );
 				foreach ( (array) $raw as $rid => $row ) {
-					if ( ! isset( $field['rows'][ $rid ] ) || ! is_array( $row ) ) continue;
+					if ( ! isset( $rows[ $rid ] ) || ! is_array( $row ) ) continue;
 					$val  = isset( $row['value'] ) ? sanitize_text_field( $row['value'] ) : '';
 					$note = isset( $row['note'] ) ? sanitize_text_field( $row['note'] ) : '';
 					if ( ! isset( $field['options'][ $val ] ) ) $val = '';

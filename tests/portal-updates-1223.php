@@ -77,7 +77,7 @@ check(0 === strpos($ph, '<p><strong>The gaps identified in Ada&#8217;s assessmen
 check('' === BFTD_Dashboard::statements_html($plan, array()), 'and are left off when no gap is ticked');
 check(false !== strpos(BFTD_Dashboard::statements_html($plan, array('gaps:words')), 'identified in the student&#8217;s assessment'), 'without a name it says the student');
 $rv = file_get_contents(BFTD_PATH . 'includes/class-bftd-report-view.php');
-check(false !== strpos($rv, "\$field['who'] = '' !== \$nm ? self::first_name( \$nm ) : '';"), 'the report fills in the first name');
+check(false !== strpos($rv, "\$field['who'] = self::who( \$report );"), 'the report fills in the first name');
 
 echo "\nThe spelling card:\n";
 check(!empty(BFTD_Schema::section('dxsec-5')['hide_goal']) && false !== strpos($rv, "&& empty( \$section['hide_goal'] ) ) {"), 'says no "Goal 25 words correct"');
@@ -107,7 +107,7 @@ check(false !== strpos($kt, '70 WPM, Grade 3 word list'), 'the enrolled grade\'s
 $live = BFTD_Schema::live_tokens('dxsec-4');
 check(' (Norm 100 WCPM)' === ($live['select']['grade_read']['grade-2']['{grade_read_norm}'] ?? ''), 'and the tutor\'s screen updates it as soon as the grade is picked');
 $ch = BFTD_Schema::section('dxsec-5')['fields']['challenges'];
-check(array('reversals', 'omits', 'inserts', 'multi', 'order', 'in_order', 'conventions', 'rules', 'affixes', 'matches_sounds') === array_keys($ch['rows']), 'spelling challenges: inserts after omits, five more at the bottom');
+check(array('reversals', 'omits', 'inserts', 'basic', 'multi', 'order', 'reversed', 'vowels', 'conventions', 'rules', 'affixes', 'matches_sounds') === array_keys($ch['rows']), 'spelling challenges: inserts after omits, five more at the bottom');
 check(0 === strpos($ch['rows']['reversals'], 'Reversals: the final letter is mirrored or flipped.'), 'reversals spelled out');
 check('Specify reversal(s)' === $ch['placeholders']['reversals'], 'with the instruction in its note box');
 $GLOBALS['META'][5] = array();

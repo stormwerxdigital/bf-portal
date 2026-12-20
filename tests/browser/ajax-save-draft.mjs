@@ -40,6 +40,7 @@ ${'publish' === o.status ? '' : '<div id="save-action"><input type="submit" name
 <div style="height:3000px"></div>
 <div class="postbox closed" id="box-two"><div class="bftd-section" id="bftd-sec-2"><input type="text" name="bftd[assessment][plan]" id="plan" value="${o.plan}"></div></div>
 </form></div>
+<div class="postbox" id="bftd_preview"><div class="inside">${'auto-draft' === o.status ? '' : '<a id="pv" href="/?bftd_preview=5">Preview this report</a>'}<a href="/?bftd_preview=sample-diagnostic">View a sample report</a></div></div>
 ${o.first ? "<script>window.__stayed = 'yes';</script>" : ""}
 <script>${admin}</script></body></html>`;
 
@@ -131,6 +132,7 @@ await browser.close();
 check('yes' === await p.evaluate(() => window.__stayed), 'a brand new record\'s first Save draft stays on the page');
 check(/post\.php\?post=5&action=edit$/.test(p.url()), 'and the address is the saved record\'s, so a refresh opens it');
 check(0 === await p.locator('#auto_draft').count() && 'draft' === await p.inputValue('#original_post_status'), 'and the form is a draft\'s now');
+check('/?bftd_preview=5' === await p.getAttribute('#bftd_preview a', 'href'), 'and the preview link is there at once, not only the sample (1.231.0)');
 await browser.close();
 
 /* A refused save: said here, nothing lost. */

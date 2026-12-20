@@ -19,6 +19,7 @@ if (!function_exists('selected')) { function selected($a, $b) { if ((string) $a 
 function get_userdata($id) { return (object) array('ID' => $id, 'display_name' => 'Rae Tutor'); }
 class BFTD_CPT { const SESSION = 'bftd_session'; const PROGRESS = 'bftd_progress';
   public static function student_id($id) { return 0; } public static function report_for($s, $t) { return 0; } public static function sessions_for($r, $d = false) { return array(); } }
+class BFTD_Access { public static function can_staff_view($id) { return true; } }
 class BFTD_Schema { public static function meta_key($s, $k) { return '_bftd_' . $s . '__' . $k; } }
 class BFTD_Fields { public static function get($id, $s, $k) { return ''; } }
 class BFTD_Calendar_View { public static function tutors_for($u) { return array(5 => 'Rae Tutor', 6 => 'Sam Tutor'); } }

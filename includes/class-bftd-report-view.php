@@ -1055,6 +1055,15 @@ class BFTD_Report_View {
 		return '<span class="skill-also"><b>' . esc_html( $n ) . '</b> / ' . esc_html( $of ) . ' ' . esc_html( $a['label'] ) . '</span>';
 	}
 
+	/** The first name [Name] stands for on this report, or ''. */
+	private static function who( $report ) {
+		$sid = class_exists( 'BFTD_CPT' ) ? (int) BFTD_CPT::student_id( $report ) : 0;
+		$nm  = $sid ? trim( (string) get_the_title( $sid ) ) : '';
+		// A sample has no student record (1.224.3).
+		if ( '' === $nm && ! empty( self::$extra['student'] ) ) $nm = trim( (string) self::$extra['student'] );
+		return '' !== $nm ? self::first_name( $nm ) : '';
+	}
+
 	/** A section's fields, as the document body the design expects. */
 	private static function body_html( $report, $id, $section ) {
 		$values = BFTD_Fields::get_section( $report, $id );
@@ -1068,7 +1077,7 @@ class BFTD_Report_View {
 		// the instructional plan above its list (Karl, 1.224.0).
 		$lead = ! empty( $section['lead_fields'] ) ? (array) $section['lead_fields'] : array();
 		foreach ( $lead as $lk ) {
-			if ( isset( $section['fields'][ $lk ] ) && BFTD_Fields::has_value( $values[ $lk ] ?? '' ) ) BFTD_Dashboard::report_field( $lk, $section['fields'][ $lk ], $values[ $lk ], (int) $report );
+			if ( isset( $section['fields'][ $lk ] ) && BFTD_Fields::has_value( $values[ $lk ] ?? '' ) ) BFTD_Dashboard::report_field( $lk, $section['fields'][ $lk ], BFTD_Fields::with_name( $values[ $lk ], self::who( $report ) ), (int) $report );
 		}
 
 		// Two lists drawn side by side as one table (Strengths | Weaknesses).
@@ -1139,11 +1148,7 @@ class BFTD_Report_View {
 			// Notes ticked, then notes typed before the list: one Notes heading (1.222.0).
 			$said = ! empty( $field['heading'] ) ? $field['heading'] : '';
 			if ( 'statements' === $type ) {
-				$sid = class_exists( 'BFTD_CPT' ) ? (int) BFTD_CPT::student_id( $report ) : 0;
-				$nm  = $sid ? trim( (string) get_the_title( $sid ) ) : '';
-				// A sample has no student record (1.224.3).
-				if ( '' === $nm && ! empty( self::$extra['student'] ) ) $nm = trim( (string) self::$extra['student'] );
-				$field['who'] = '' !== $nm ? self::first_name( $nm ) : '';
+				$field['who'] = self::who( $report );
 			}
 			BFTD_Dashboard::report_field( $key, $field, $value, (int) $report );
 		}

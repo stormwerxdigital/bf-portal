@@ -4293,6 +4293,14 @@ function bftdSafeNodes( html, doc ) {
 		} );
 	}
 
+	/* The box with the preview link. Before a record's first save it holds only
+	   the sample report, so the saved one's has to come across (1.231.0). */
+	function takePreview( doc ) {
+		var src  = doc.querySelector( '#bftd_preview .inside' );
+		var dest = document.querySelector( '#bftd_preview .inside' );
+		if ( src && dest ) dest.innerHTML = src.innerHTML;
+	}
+
 	$( document ).on( 'submit', '#post', function ( e ) {
 		var $b = button ? $( button ) : null;
 		button = null;
@@ -4348,6 +4356,7 @@ function bftdSafeNodes( html, doc ) {
 				}
 
 				takePills( doc );
+				takePreview( doc );
 				var msg  = doc.querySelector( '#message p' );
 				var said = msg ? clean( msg.textContent ) : ( draft ? 'Draft saved.' : 'Updated.' );
 				keepPlace( function () { takeNotices( doc, notice( said, 'success' ) ); } );

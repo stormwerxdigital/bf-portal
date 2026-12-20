@@ -110,7 +110,7 @@ check('No run-on sentences or fragments' === $rows['complete'] && 'Grammar (subj
 echo "\nThe instructional plan:\n";
 $p = $sec('sec-instructional-plan');
 check(array('intro') === $p['lead_fields'] && 'intro' === array_keys($p['fields'])[0] && 3 === $p['fields']['intro']['edit_rank'], 'a standing opening, changed only under Settings, Report wording');
-check(0 === strpos(BFTD_Schema::plan_intro(), '<p>The diagnostic showed where your child is strong and where they need support.') && false !== strpos(BFTD_Schema::plan_intro(), 'Along the way, you&#8217;ll get regular updates.</p>'), 'in Karl\'s words');
+check(0 === strpos(BFTD_Schema::plan_intro(), '<p>The diagnostic showed [Name]&#8217;s strengths and the areas that need more support.') && false !== strpos(BFTD_Schema::plan_intro(), 'Along the way, you&#8217;ll get regular updates.</p>'), 'in Karl\'s words');
 check(strpos($rv, "BFTD_Dashboard::report_field( \$lk, \$section['fields'][ \$lk ], \$values[ \$lk ] );") < strpos($rv, 'if ( $planned ) echo self::plan_list( $values, $planned );'), 'drawn before the list');
 
 echo $fail ? "\n$fail failure(s)\n" : "\nAll checks passed.\n";

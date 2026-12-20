@@ -570,8 +570,9 @@ class BFTD_CPT {
 			return $u ? $u->display_name : '';
 		}
 
-		// What the two old options said.
-		$was = array( 'family' => 'Family', 'tutor' => 'Brilliant Futures' );
+		// What the two old options said, and the two that are not a person on
+		// the record (Karl, 1.231.0).
+		$was = array( 'family' => 'Family', 'tutor' => 'Brilliant Futures', 'student' => 'Student', 'other' => 'Other' );
 		return isset( $was[ $value ] ) ? $was[ $value ] : '';
 	}
 

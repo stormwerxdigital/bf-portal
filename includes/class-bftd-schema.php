@@ -177,7 +177,15 @@ class BFTD_Schema {
 	 * Edited under Settings, Report wording.
 	 */
 	public static function plan_intro() {
-		return '<p>The diagnostic showed where your child is strong and where they need support. This plan turns those results into next steps and sets out the skills we&#8217;ll focus on. Each activity builds several skills at once. Reading and spelling are taught through sounds, not letter names. Patterns and strategies, not rules. Steady forward movement with spiral review, not having to master each step before moving on. Together, these speed up reading and spelling progress. Along the way, you&#8217;ll get regular updates.</p>';
+		return '<p>The diagnostic showed [Name]&#8217;s strengths and the areas that need more support. This plan turns those results into next steps and sets out the skills we&#8217;ll focus on. Each activity builds several skills at once. Reading and spelling are taught through sounds, not letter names. Patterns and strategies, not rules. Steady forward movement with spiral review, not having to master each step before moving on. Together, these speed up reading and spelling progress. Along the way, you&#8217;ll get regular updates.</p>';
+	}
+
+	/**
+	 * The opening as it read from 1.224.0 to 1.230.0. A report a senior
+	 * manager saved then holds a copy of it, which is not a reword.
+	 */
+	public static function plan_intro_before() {
+		return array( str_replace( '[Name]&#8217;s strengths and the areas that need more support.', 'where your child is strong and where they need support.', self::plan_intro() ) );
 	}
 
 	public static function plan_master() {
@@ -195,12 +203,12 @@ class BFTD_Schema {
 			. '<li>As the student is an emerging reader with minimal knowledge of the basic sounds of the letters a-z and basic digraphs (th, sh, ch, ck, wh), the basic code will be introduced through a phoneme manipulation activity.</li>'
 			. '<li>Reinforce basic code involving 2 and 3-letter teams using word sorts: th, sh, ch, wh, ck, tch.</li>'
 			. '<li>Review common spelling patterns.</li>'
-			. '<li>Word Fluency drills to build recognition of spelling patterns.</li>'
+			. '<li>Word fluency drills to build quick recognition of spellings and smoother reading, best done at home.</li>'
 			. '<li>Paragraph Fluency Drills to build Oral Reading Fluency.</li>'
 			. '<li>Explicit writing instruction.</li>'
 			. '<li>Build vocabulary and spelling skills through explicit instruction, including morphology, plus a home activity of audiobooks with printed text.</li>'
 			. '<li>Focus on comprehension using the KAT (Knowledge, Acquisition, and Transformation) method of instruction.</li>'
-			. '<li>Regular progress updates, including activities introduced and completed, shared via a Google document that the parent and any designated party may access at any time.</li>'
+			. '<li>Regular progress updates, including new and completed activities, posted to the Tutoring Portal, where parents and anyone they authorize can view them anytime.</li>'
 			. '</ul>';
 	}
 
@@ -1560,8 +1568,8 @@ class BFTD_Schema {
 		// there to find gaps, not to get them all (Karl, 1.223.0).
 		$s['dxsec-5']['hide_goal']       = true;
 		// The word list's grade under the card's title (Karl, 1.224.2).
-		// Just the grade (Karl, 1.224.6: "too much blah blah").
-		$s['dxsec-5']['card_summary']    = array( 'field' => 'word_list', 'format' => '%s' );
+		// Just the grade and "word list" (Karl, 1.231.0).
+		$s['dxsec-5']['card_summary']    = array( 'field' => 'word_list', 'format' => '%s word list' );
 		$s['dxsec-5']['fields']          = array(
 			'word_list' => array(
 				'type'    => 'select',
@@ -1631,13 +1639,22 @@ class BFTD_Schema {
 					'reversals' => 'Reversals: the final letter is mirrored or flipped. Common: b/d, p/q. Less common: n/u, s, z, j, J, N. Least common: e, g, k, a',
 					'omits'     => 'omits spellings',
 					'inserts'   => 'inserts spellings',
-					'multi'     => 'trouble with 2,3,4 letter spellings',
-					'order'     => 'spellings out of order',
-					'in_order'  => 'consistently wrote sounds in the correct order from left to right',
+					// Reworded, and three rows added (Karl, 1.231.0).
+					'basic'     => 'trouble with basic 2-3 letter spellings (e.g., sh, ch, th, ck, tch)',
+					'multi'     => 'trouble with advanced 2-4 letter spellings (e.g., ai, ee, igh, eigh, ough)',
+					'order'     => 'Writes sounds out of order (e.g., &#8220;ta&#8221; for at, &#8220;pu&#8221; for up)',
+					'reversed'  => 'Reverses letters within a spelling (e.g., &#8220;hs&#8221; for <em>sh</em>, &#8220;ia&#8221; for <em>ai</em>)',
+					'vowels'    => 'trouble spelling common vowel sounds (e.g., bat, bet, bit, hot, but)',
 					'conventions' => 'trouble with spelling conventions, e.g. when to double FLSZ at the end of a word, how to spell /k/ at the beginning, middle, and end of a word; how to spell /ch/ and /j/ at the end, etc.',
 					'rules'     => 'trouble with spelling rules: e.g. regular plurals, doubling rule, change Y rule, drop silent e rule',
 					'affixes'   => 'trouble with affixes (prefixes and/or suffixes)',
 					'matches_sounds' => 'spelling errors consistent with results in the &#8220;hearing sounds in words&#8221; assessment',
+				),
+				// Replaced by "Reverses letters within a spelling", where Yes means
+				// the opposite. A report that answered it keeps it; no other
+				// report is offered it (1.231.0).
+				'retired_rows' => array(
+					'in_order'  => 'consistently wrote sounds in the correct order from left to right',
 				),
 				'placeholders' => array( 'reversals' => 'Specify reversal(s)' ),
 			),
@@ -2345,6 +2362,8 @@ class BFTD_Schema {
 					'label'     => 'Before the plan',
 					'help'      => 'The same on every diagnostic, above the plan\'s list. Changed for every report under Settings, Report wording.',
 					'shipped'   => self::plan_intro(),
+					'shipped_before' => self::plan_intro_before(),
+					'settings_note'  => '[Name] is filled in with the student\'s first name.',
 				),
 				'lines'     => array(
 					'type'           => 'ticklist',

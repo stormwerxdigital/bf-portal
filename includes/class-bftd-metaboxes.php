@@ -1334,6 +1334,12 @@ class BFTD_MetaBoxes {
 		// the old "family" answer, which the report already reads.
 		if ( $student && ! BFTD_CPT::client_ids( $student ) ) $options['family'] = 'Client';
 
+		// The student, or somebody not on the record (Karl, 1.231.0).
+		if ( $student ) {
+			$options['student'] = 'Student';
+			$options['other']   = 'Other';
+		}
+
 		$have = $post_id ? (string) BFTD_Fields::get( $post_id, 'session', 'missed_by' ) : '';
 		if ( '' !== $have && ! isset( $options[ $have ] ) ) {
 			$was = BFTD_CPT::cancelled_by_label( $have, $student );

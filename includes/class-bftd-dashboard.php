@@ -889,7 +889,7 @@ class BFTD_Dashboard {
 		// into looking like two different components.
 		if ( isset( $field['type'] ) && 'checklist' === $field['type'] ) {
 			$made = array();
-			foreach ( $field['rows'] as $rid => $label ) {
+			foreach ( BFTD_Fields::checklist_rows( $field, $value ) as $rid => $label ) {
 				$row = isset( $value[ $rid ] ) && is_array( $value[ $rid ] ) ? $value[ $rid ] : array();
 				if ( empty( $row['value'] ) ) continue;
 				$made[] = array(

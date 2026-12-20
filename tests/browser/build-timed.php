@@ -60,7 +60,7 @@ class BFTD_Items {
   }
   public static function render_card(){}
 }
-class BFTD_Threads { public static function find_thread(){ return null; } public static function messages(){ return array(); } }
+class BFTD_Threads { public static function find_thread(){ return null; } public static function messages(){ return array(); } public static function message_html($b){ return (string) $b; } }
 class BFTD_Settings {
   public static function help_bar_link(){ return 'https://bftutoring.com/book'; }
   public static function portal(){ return array('recording_days'=>14,'contact_line'=>''); }

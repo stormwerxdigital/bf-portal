@@ -227,6 +227,7 @@ class BFTD_Picks {
 				array( 'Cooperative and fully engaged', '' ),
 				array( 'Positive, upbeat attitude', '' ),
 				array( 'Polite and respectful', '' ),
+				array( 'Sustained attention and focus', '' ),
 			),
 		) );
 	}
@@ -250,6 +251,8 @@ class BFTD_Picks {
 				array( 'Separating longer, multisyllable words into sounds', '' ),
 				array( 'Leaving out sounds within words', '' ),
 				array( 'Adding extra sounds to words', '' ),
+				array( 'Hesitates when saying the sound for the spelling (e.g., pauses before saying /sh/ for sh)', '' ),
+				array( 'Separates words into sounds accurately, but not yet quickly or effortlessly', '' ),
 			),
 			'Word Reading Level (San Diego Quick Assessment)' => array(
 				array( 'Reads word lists below enrolled grade level', 'Pick one. Suggested cut-off: about one grade below.' ),
@@ -263,6 +266,8 @@ class BFTD_Picks {
 			'Reading Fluency' => array(
 				array( 'Reading rate (words correct per minute) below enrolled grade level', 'Pick one.' ),
 				array( 'Reading rate (words correct per minute) well below enrolled grade level', 'Pick one.' ),
+				array( 'Reading rate (words per minute) below enrolled grade level', 'Pick one. For the Kindergarten word list.' ),
+				array( 'Reading rate (words per minute) well below enrolled grade level', 'Pick one. For the Kindergarten word list.' ),
 				array( 'Noticing and correcting reading errors', '' ),
 				array( 'Reading with expression and natural phrasing (prosody)', '' ),
 			),
@@ -271,9 +276,9 @@ class BFTD_Picks {
 				array( 'Leaving out sounds when spelling', '' ),
 				array( 'Adding extra sounds when spelling', '' ),
 				array( 'Writing spellings in the order the sounds are heard', '' ),
-				array( 'Hearing and spelling short vowel sounds — as in bat, bet, bit, bot, but', '' ),
-				array( 'Basic code — spellings such as <th>, <sh>, <ch>, <wh>, <ck>, <tch>', '' ),
-				array( 'Spellings that use 2, 3, or 4 letters for one sound — e.g., <ee>, <igh>, <ough>', '' ),
+				array( 'Spelling common vowel sounds (e.g., bat, bet, bit, bot, but)', '' ),
+				array( '2-3 letter basic spellings (th, ch, sh, wh, ck, tch)', '' ),
+				array( '2-4 letter advanced spellings (e.g., ee, igh, eigh)', '' ),
 				array( 'Spelling conventions — e.g., <c> or <k> for /k/ at the start of a word, <k> or <ck> at the end, silent e', '' ),
 				array( 'Spelling word endings — e.g., <ed>, <tion>, <ous>, <ate>', 'Spelling only. Can pair with the reading version.' ),
 				array( 'Attempting every spelling word — some words skipped', '' ),
@@ -283,6 +288,7 @@ class BFTD_Picks {
 				array( 'Writing complete sentences — each with a subject and an action', '' ),
 				array( 'Capital letters — at the start of sentences and for names', '' ),
 				array( 'End punctuation — periods and question marks', '' ),
+				array( 'Use of punctuation other than periods. Example: comma, semi-colon, colon, possessive', '' ),
 				array( 'Grammar in writing', '' ),
 				array( 'Varying sentence length and structure', '' ),
 				array( 'Consistent spacing between words', '' ),
