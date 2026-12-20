@@ -54,18 +54,28 @@ class BFTD_Calendars {
 	/**
 	 * GoHighLevel's calendars and users.
 	 *
+	 * $opts goes to each request: BFTD_GHL::QUICK from a screen somebody is
+	 * waiting on. A failure is kept for a minute and handed back to those
+	 * quick readers, so a GoHighLevel that is down is not asked again at
+	 * every load; a patient reader (the schedule's send, Refresh) asks again.
+	 *
 	 * @return array { ok, error, calendars: id => array( name, type, active, members ), users: id => array( name, email ) }
 	 */
-	public static function read( $fresh = false ) {
+	public static function read( $fresh = false, $opts = array() ) {
 		if ( ! $fresh ) {
 			$c = get_transient( self::CACHE );
-			if ( is_array( $c ) ) return $c;
+			if ( is_array( $c ) && ( ! empty( $c['ok'] ) || $opts ) ) return $c;
 		}
 		$out = array( 'ok' => false, 'error' => '', 'calendars' => array(), 'users' => array() );
 		if ( ! BFTD_GHL::configured() ) { $out['error'] = 'The GoHighLevel token is not set up.'; return $out; }
 
-		list( , $data, $err ) = BFTD_GHL::request( 'GET', '/calendars/', array( 'locationId' => BFTD_GHL::location() ), null, '2021-04-15' );
-		if ( '' !== $err ) { $out['error'] = $err; return $out; }
+		list( , $data, $err ) = BFTD_GHL::request( 'GET', '/calendars/', array( 'locationId' => BFTD_GHL::location() ), null, '2021-04-15', $opts );
+		if ( '' !== $err ) {
+			$out['error'] = $err;
+			// Not over a good copy: a failed Refresh leaves the last answer in use.
+			if ( ! $fresh ) set_transient( self::CACHE, $out, MINUTE_IN_SECONDS );
+			return $out;
+		}
 		foreach ( (array) ( $data['calendars'] ?? array() ) as $cal ) {
 			if ( empty( $cal['id'] ) ) continue;
 			$members = array();
@@ -78,7 +88,7 @@ class BFTD_Calendars {
 			);
 		}
 
-		list( , $data, $err ) = BFTD_GHL::request( 'GET', '/users/', array( 'locationId' => BFTD_GHL::location() ), null, '2021-07-28' );
+		list( , $data, $err ) = BFTD_GHL::request( 'GET', '/users/', array( 'locationId' => BFTD_GHL::location() ), null, '2021-07-28', $opts );
 		if ( '' === $err ) {
 			foreach ( (array) ( $data['users'] ?? array() ) as $u ) {
 				if ( empty( $u['id'] ) ) continue;
@@ -481,7 +491,7 @@ class BFTD_Calendars {
 			self::render_school_year();
 			return;
 		}
-		$read = self::read();
+		$read = self::read( false, BFTD_GHL::QUICK );
 		if ( ! $read['ok'] ) {
 			echo '<div class="notice notice-error inline"><p>GoHighLevel did not answer: ' . esc_html( $read['error'] ) . '</p></div>';
 			self::render_school_year();

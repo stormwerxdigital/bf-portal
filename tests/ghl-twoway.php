@@ -24,6 +24,8 @@ $GLOBALS['RECORDS'] = array(); $GLOBALS['CONTACTS'] = array(); $GLOBALS['DEFS_RA
 function wp_remote_request($url, $args) {
   $m = $args['method']; $path = parse_url($url, PHP_URL_PATH);
   $GLOBALS['CALLS'][] = array($m, $path);
+  if (!empty($GLOBALS['BUSY'])) return array('code' => 429, 'body' => json_encode(array('message' => 'Too Many Requests')));
+  if (!empty($GLOBALS['TIMEOUTS_SEEN'])) $GLOBALS['TIMEOUTS'][] = $args['timeout'];
   if ('PUT' === $m && preg_match('#^/objects/custom_objects\.students/records/([^/]+)$#', $path, $x)) {
     $GLOBALS['PUTS'][] = array($x[1], json_decode($args['body'], true));
     $c = $GLOBALS['PUT_CODE'];
@@ -63,6 +65,13 @@ function get_the_title($id) { return $GLOBALS['TITLES'][$id] ?? ''; }
 function get_post_field($f, $id) { return $GLOBALS['TITLES'][$id] ?? ''; }
 function wp_update_post($a, $e = false) { $GLOBALS['TITLES'][$a['ID']] = $a['post_title']; $GLOBALS['SAVES'][] = $a['ID']; BFTD_GHL::on_save($a['ID'], (object) array('post_status' => 'publish')); return $a['ID']; }
 function wp_is_post_revision($id) { return false; }
+$GLOBALS['EVENTS'] = array(); $GLOBALS['HOOKED'] = array();
+function add_action($h, $cb, $p = 10, $n = 1) { $GLOBALS['HOOKED'][] = array($h, $cb, $p); }
+function wp_next_scheduled($h, $a = array()) { return $GLOBALS['EVENTS'][$h . json_encode($a)] ?? false; }
+function wp_schedule_single_event($t, $h, $a = array()) { $GLOBALS['EVENTS'][$h . json_encode($a)] = $t; return true; }
+function wp_clear_scheduled_hook($h, $a = array()) { unset($GLOBALS['EVENTS'][$h . json_encode($a)]); return 1; }
+function add_option($k, $v = '', $d = '', $a = null) { if (array_key_exists($k, $GLOBALS['OPT'])) return false; $GLOBALS['OPT'][$k] = $v; return true; }
+function delete_option($k) { unset($GLOBALS['OPT'][$k]); return true; }
 function wp_is_post_autosave($id) { return false; }
 function get_current_user_id() { return 1; }
 function wp_get_current_user() { return (object) array('display_name' => 'Karl'); }
@@ -207,15 +216,15 @@ $GLOBALS['RECORDS']['R1']['u'] = '2026-11-14T10:00:00.000Z';
 BFTD_GHL::sync();
 check('There Again' === $GLOBALS['F'][11]['school'] && array() === $GLOBALS['PUTS'], 'changed in GoHighLevel after here: GoHighLevel wins');
 
-/* ---- saving the student sends what changed, there and then ---- */
+/* ---- saving the student sends what changed, once the page has gone back ---- */
 $GLOBALS['PUTS'] = array();
 $GLOBALS['F'][11]['status'] = 'active';
-BFTD_GHL::on_save(11, (object) array('post_status' => 'publish'));
+BFTD_GHL::on_save(11, (object) array('post_status' => 'publish')); BFTD_GHL::run_queued_pushes();
 $p = puts_for('R1');
 check(1 === count($p) && array('status' => 'current_student') === $p[0][1]['properties'], 'a status changed here goes to GoHighLevel when the student is saved, under its name there');
 check(isset($GLOBALS['META'][11][BFTD_GHL::EDITED_KEY]['status']), 'and when it was changed is kept, for the later change to win');
 $GLOBALS['PUTS'] = array();
-BFTD_GHL::on_save(11, (object) array('post_status' => 'publish'));
+BFTD_GHL::on_save(11, (object) array('post_status' => 'publish')); BFTD_GHL::run_queued_pushes();
 check(array() === $GLOBALS['PUTS'], 'saving with nothing changed sends nothing');
 $GLOBALS['RECORDS']['R1']['p']['status'] = 'current_student';
 $GLOBALS['RECORDS']['R1']['p']['student_name'] = 'Ana Lee-Park';
@@ -223,25 +232,25 @@ BFTD_GHL::sync();
 check('Ana Lee-Park' === $GLOBALS['TITLES'][11] && array() === $GLOBALS['PUTS'], 'a name changed in GoHighLevel renames the student, and the save that makes is not sent straight back');
 $GLOBALS['PUTS'] = array();
 $GLOBALS['TITLES'][12] = 'Not Yet'; $GLOBALS['LINKS'][12] = 'R2';
-BFTD_GHL::on_save(12, (object) array('post_status' => 'publish'));
+BFTD_GHL::on_save(12, (object) array('post_status' => 'publish')); BFTD_GHL::run_queued_pushes();
 check(array() === $GLOBALS['PUTS'], 'a student linked but not yet synced sends nothing on save: the first sync settles it');
 unset($GLOBALS['LINKS'][12]);
 
 /* ---- a field added in GoHighLevel, changed here ---- */
 $_POST = array('bftd_ghl_more_nonce' => wp_create_nonce('bftd_ghl_more_11'), 'bftd_ghl_more' => array('subjects' => array('math', 'art')));
-BFTD_GHL::on_save(11, (object) array('post_status' => 'publish'));
+BFTD_GHL::on_save(11, (object) array('post_status' => 'publish')); BFTD_GHL::run_queued_pushes();
 $p = puts_for('R1');
 check('math' === $GLOBALS['META'][11][BFTD_GHL::EXTRA_PREFIX . 'subjects'], 'its box keeps only options GoHighLevel has');
 check(1 === count($p) && array('subjects' => array('math')) === $p[0][1]['properties'], 'and sends it as GoHighLevel takes a list');
 $_POST = array('bftd_ghl_more_nonce' => 'forged', 'bftd_ghl_more' => array('subjects' => array('reading')));
-BFTD_GHL::on_save(11, (object) array('post_status' => 'publish'));
+BFTD_GHL::on_save(11, (object) array('post_status' => 'publish')); BFTD_GHL::run_queued_pushes();
 check('math' === $GLOBALS['META'][11][BFTD_GHL::EXTRA_PREFIX . 'subjects'], 'and nothing without its nonce');
 $_POST = array();
 
 /* ---- GoHighLevel refusing ---- */
 $GLOBALS['PUTS'] = array(); $GLOBALS['PUT_CODE'] = 401;
 $GLOBALS['F'][11]['email'] = 'ana@example.test';
-$err = BFTD_GHL::on_save(11, (object) array('post_status' => 'publish'));
+$err = BFTD_GHL::on_save(11, (object) array('post_status' => 'publish')); BFTD_GHL::run_queued_pushes();
 $keep = get_post_meta(11, BFTD_GHL::PUSH_ERROR, true);
 check(false !== strpos($keep['error'] ?? '', 'objects/record.write'), 'a change GoHighLevel will not take says which permission it needs, on the student');
 $GLOBALS['PUT_CODE'] = 200; $GLOBALS['PUTS'] = array();
@@ -322,6 +331,69 @@ $odd = array_filter($writes, function ($c) { return !('POST' === $c[0] && '/obje
 check(array() === $odd, 'the only thing written to GoHighLevel is a student record: no contact, user or link');
 $src = file_get_contents(BFTD_PATH . 'includes/class-bftd-ghl.php');
 check(1 === substr_count($src, "self::request( 'PUT'") && false === strpos($src, "'DELETE'"), 'and it is written in one place, push()');
+
+/* ---- the save's push waits for the end of the request (perf 6B) ---- */
+$GLOBALS['PUTS'] = array(); $GLOBALS['PUT_CODE'] = 200; $GLOBALS['EVENTS'] = array();
+$GLOBALS['F'][11]['email'] = 'first@example.test';
+$before = count($GLOBALS['CALLS']);
+BFTD_GHL::on_save(11, (object) array('post_status' => 'publish'));
+check($before === count($GLOBALS['CALLS']), 'saving a student makes no call to GoHighLevel while the save is running');
+check(isset($GLOBALS['META'][11][BFTD_GHL::EDITED_KEY]['email']) && time() - $GLOBALS['META'][11][BFTD_GHL::EDITED_KEY]['email'] < 5, 'but when the field was changed is kept at the save, for the later change to win');
+$hooks = array_values(array_filter($GLOBALS['HOOKED'], function ($h) { return 'shutdown' === $h[0]; }));
+check(1 === count($hooks) && array('BFTD_GHL', 'at_shutdown') === $hooks[0][1] && $hooks[0][2] > 1, 'the push is hooked to the end of the request once, after WordPress flushes the page');
+check(isset($GLOBALS['EVENTS'][BFTD_GHL::PUSH_HOOK . '[11]']) && $GLOBALS['EVENTS'][BFTD_GHL::PUSH_HOOK . '[11]'] > time(), 'and a cron event a minute out is the safety net');
+$GLOBALS['F'][11]['email'] = 'latest@example.test';
+BFTD_GHL::on_save(11, (object) array('post_status' => 'publish'));
+check(1 === count(array_filter($GLOBALS['HOOKED'], function ($h) { return 'shutdown' === $h[0]; })), 'a second save in the same request hooks nothing more');
+BFTD_GHL::run_queued_pushes();
+$p = puts_for('R1');
+check(1 === count($p) && array('email' => 'latest@example.test') === $p[0][1]['properties'], 'at the end of the request the student goes once, with the latest values');
+check(!isset($GLOBALS['EVENTS'][BFTD_GHL::PUSH_HOOK . '[11]']) && !isset($GLOBALS['OPT'][BFTD_GHL::PUSH_LOCK . '11']), 'and the safety net and the lock are taken away');
+$GLOBALS['PUTS'] = array();
+BFTD_GHL::run_queued_pushes();
+check(array() === $GLOBALS['PUTS'], 'nothing is sent twice');
+check('' === BFTD_GHL::push_now(11) && array() === $GLOBALS['PUTS'], 'and the safety net, run with nothing changed, sends nothing');
+$GLOBALS['F'][11]['email'] = 'locked@example.test';
+BFTD_GHL::on_save(11, (object) array('post_status' => 'publish'));
+$GLOBALS['OPT'][BFTD_GHL::PUSH_LOCK . '11'] = time();
+BFTD_GHL::run_queued_pushes();
+check(array() === $GLOBALS['PUTS'] && isset($GLOBALS['EVENTS'][BFTD_GHL::PUSH_HOOK . '[11]']), 'while another push for the student is under way, this one waits for the safety net');
+unset($GLOBALS['OPT'][BFTD_GHL::PUSH_LOCK . '11']);
+BFTD_GHL::push_now(11);
+$p = puts_for('R1');
+check(1 === count($p) && 'locked@example.test' === $p[0][1]['properties']['email'] && !isset($GLOBALS['EVENTS'][BFTD_GHL::PUSH_HOOK . '[11]']), 'which then sends it');
+$GLOBALS['PUTS'] = array(); $GLOBALS['PUT_CODE'] = 401;
+$GLOBALS['F'][11]['email'] = 'refused@example.test';
+BFTD_GHL::on_save(11, (object) array('post_status' => 'publish'));
+check(array() === $GLOBALS['PUTS'] && '' === get_post_meta(11, BFTD_GHL::PUSH_ERROR, true), 'a refused change is not known yet when the save ends');
+BFTD_GHL::run_queued_pushes();
+$keep = get_post_meta(11, BFTD_GHL::PUSH_ERROR, true);
+check(1 === count($GLOBALS['PUTS']) && false !== strpos($keep['error'] ?? '', 'objects/record.write') && !isset($GLOBALS['EVENTS'][BFTD_GHL::PUSH_HOOK . '[11]']), 'the push after it records why on the student, for the next load of the edit screen, and the safety net goes');
+$GLOBALS['PUT_CODE'] = 200; $GLOBALS['PUTS'] = array();
+BFTD_GHL::sync();
+check('' === get_post_meta(11, BFTD_GHL::PUSH_ERROR, true), 'and the next sync sends it and clears the warning');
+
+/* ---- request(): a quick read never waits on a busy GoHighLevel ---- */
+$GLOBALS['WAITS'] = array(); BFTD_GHL::$pause = function ($s) { $GLOBALS['WAITS'][] = $s; };
+$GLOBALS['BUSY'] = 1; $n = count($GLOBALS['CALLS']);
+list($code, , $err) = BFTD_GHL::request('GET', '/calendars/events', array(), null, 'v3', BFTD_GHL::QUICK);
+check(429 === $code && '' !== $err && 1 === count($GLOBALS['CALLS']) - $n && array() === $GLOBALS['WAITS'], 'with max_tries 1, a 429 is one call and no pause');
+$n = count($GLOBALS['CALLS']);
+BFTD_GHL::request('GET', '/calendars/events');
+check(5 === count($GLOBALS['CALLS']) - $n && array(1, 2, 3, 4) === $GLOBALS['WAITS'], 'left out, the default still tries five times with its pauses, as before');
+$n = count($GLOBALS['CALLS']);
+list($code, , $err) = BFTD_GHL::request('GET', '/calendars/events', array(), null, 'v3', BFTD_GHL::QUICK);
+check(0 === $code && '' !== $err && 0 === count($GLOBALS['CALLS']) - $n, 'after a busy answer, the next quick read in the same request does not ask again');
+$GLOBALS['BUSY'] = 0; $n = count($GLOBALS['CALLS']);
+list($code) = BFTD_GHL::request('GET', '/calendars/events');
+check(1 === count($GLOBALS['CALLS']) - $n, 'but a patient call (the sync, a send) still asks');
+BFTD_GHL::reset_breaker(); $n = count($GLOBALS['CALLS']);
+list($code) = BFTD_GHL::request('GET', '/calendars/events', array(), null, 'v3', BFTD_GHL::QUICK);
+check(1 === count($GLOBALS['CALLS']) - $n, 'and once reset, a quick read asks again');
+$GLOBALS['BUSY'] = 0; $GLOBALS['TIMEOUTS_SEEN'] = 1; $GLOBALS['TIMEOUTS'] = array();
+BFTD_GHL::request('GET', '/x'); BFTD_GHL::request('GET', '/x', array(), null, 'v3', BFTD_GHL::QUICK);
+check(array(15, 6) === $GLOBALS['TIMEOUTS'], 'and the timeout is 15 seconds by default, 6 for a quick read');
+$GLOBALS['TIMEOUTS_SEEN'] = 0; BFTD_GHL::$pause = null;
 
 /* ---- linking: the sync runs there and then ---- */
 $set = file_get_contents(BFTD_PATH . 'includes/class-bftd-settings.php');

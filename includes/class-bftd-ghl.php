@@ -51,6 +51,8 @@ class BFTD_GHL {
 		add_action( 'admin_post_bftd_ghl_sync_one', array( __CLASS__, 'sync_one_request' ) );
 		// A change made here goes to GoHighLevel when the student is saved (1.180).
 		add_action( 'save_post_' . BFTD_CPT::STUDENT, array( __CLASS__, 'on_save' ), 99, 2 );
+		// The save's push, if the end of that request did not get to send it.
+		add_action( self::PUSH_HOOK, array( __CLASS__, 'push_now' ) );
 		add_action( 'add_meta_boxes_' . BFTD_CPT::STUDENT, array( __CLASS__, 'add_box' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'offers_notice' ) );
 	}
@@ -147,13 +149,44 @@ class BFTD_GHL {
 		sleep( (int) $seconds );
 	}
 
-	public static function request( $method, $path, $query = array(), $body = null, $version = 'v3' ) {
+	/**
+	 * Limits for a read made while somebody waits on a screen: one try,
+	 * given six seconds. A busy or slow GoHighLevel then costs a click a few
+	 * seconds at most, instead of a minute of retries; the hourly sync and
+	 * the send buttons keep the patient defaults.
+	 */
+	const QUICK = array( 'timeout' => 6, 'max_tries' => 1, 'breaker' => true );
+
+	/**
+	 * Set once a quick read in this request found GoHighLevel down, busy or
+	 * failing. A calendar asks once per tutor, so without it an outage cost
+	 * a page six seconds for every tutor; with it the rest of that page's
+	 * quick reads give up at once, and the page shows what it has. Only
+	 * quick reads look at it: the sync and the send buttons always ask.
+	 */
+	private static $tripped = false;
+
+	/** Forget an earlier failure in this request, for a long-running process or a test. */
+	public static function reset_breaker() {
+		self::$tripped = false;
+	}
+
+	/**
+	 * $opts: timeout (seconds per try, 15), max_tries (tries in all when
+	 * GoHighLevel says too many, 5) and max_pause (the longest wait between
+	 * tries, 10). Left out, every caller gets what it always had.
+	 */
+	public static function request( $method, $path, $query = array(), $body = null, $version = 'v3', $opts = array() ) {
+		$opts      = array_merge( array( 'timeout' => 15, 'max_tries' => 5, 'max_pause' => 10, 'breaker' => false ), (array) $opts );
+		$max_tries = max( 1, (int) $opts['max_tries'] );
+		$breaker   = ! empty( $opts['breaker'] );
+		if ( $breaker && self::$tripped ) return array( 0, null, 'GoHighLevel did not answer a moment ago, so it was not asked again.' );
 		$url = self::BASE . $path;
 		if ( $query ) $url .= ( false === strpos( $url, '?' ) ? '?' : '&' ) . http_build_query( $query );
 
 		$args = array(
 			'method'  => $method,
-			'timeout' => 15,
+			'timeout' => (int) $opts['timeout'],
 			'headers' => array(
 				'Authorization' => 'Bearer ' . self::token(),
 				'Version'       => $version,
@@ -171,13 +204,18 @@ class BFTD_GHL {
 		// times (1.225.2: Laurel's confirm lost appointments to this).
 		for ( $try = 0; ; $try++ ) {
 			$res = wp_remote_request( $url, $args );
-			if ( is_wp_error( $res ) ) return array( 0, null, $res->get_error_message() );
-			if ( 429 !== (int) wp_remote_retrieve_response_code( $res ) || $try >= 4 ) break;
+			if ( is_wp_error( $res ) ) {
+				if ( $breaker ) self::$tripped = true;
+				return array( 0, null, $res->get_error_message() );
+			}
+			if ( 429 !== (int) wp_remote_retrieve_response_code( $res ) || $try >= $max_tries - 1 ) break;
 			$wait = function_exists( 'wp_remote_retrieve_header' ) ? (int) wp_remote_retrieve_header( $res, 'retry-after' ) : 0;
-			self::pause( max( 1, min( 10, $wait ? $wait : 1 + $try ) ) );
+			self::pause( max( 1, min( (int) $opts['max_pause'], $wait ? $wait : 1 + $try ) ) );
 		}
 
 		$code = (int) wp_remote_retrieve_response_code( $res );
+		// Too busy or broken on its side: the next quick read would fare the same.
+		if ( $breaker && ( 429 === $code || $code >= 500 ) ) self::$tripped = true;
 		$data = json_decode( (string) wp_remote_retrieve_body( $res ), true );
 		$err  = '';
 		if ( $code < 200 || $code >= 300 ) {
@@ -1361,27 +1399,149 @@ class BFTD_GHL {
 		if ( '' !== $rid ) self::send_changes( $sid, $rid );
 	}
 
+	/** The safety net's hook: a push the end of the request did not get to runs here instead. */
+	const PUSH_HOOK = 'bftd_ghl_push';
+
+	/** One push per student at a time; the student's id is added to this. */
+	const PUSH_LOCK = 'bftd_ghl_pushing_';
+
+	/** Students whose changes go to GoHighLevel once the page has gone to the browser. */
+	private static $queued = array();
+
+	/** Whether the end-of-request run has been hooked in this request. */
+	private static $hooked = false;
+
 	/**
-	 * Each field that differs from what both sides last agreed, sent now.
-	 * Before the first sync there is nothing agreed; the sync settles it.
+	 * Each field that differs from what both sides last agreed, sent to
+	 * GoHighLevel. Before the first sync there is nothing agreed; the sync
+	 * settles it.
+	 *
+	 * The time each field changed is kept now, at the save, so "the later
+	 * change wins" still goes by when the person saved. The sending itself
+	 * waits for the end of the request, after the page has gone back to the
+	 * browser, so saving a student never waits on GoHighLevel. A push that
+	 * fails still leaves its warning on the student's CRM box.
+	 *
+	 * @return string always '': the answer comes after the page is sent
 	 */
 	public static function send_changes( $sid, $rid ) {
+		if ( self::$pulling ) return '';
 		$shadow = get_post_meta( $sid, self::SHADOW_KEY, true );
 		if ( ! is_array( $shadow ) || ! $shadow ) return '';
+		// The fields as last read, never a fresh read: a save makes no call to GoHighLevel.
+		$defs = get_option( self::FIELDS );
+		$push = self::changed( $sid, $shadow, is_array( $defs ) ? $defs : array() );
+		if ( ! $push ) return '';
 		$edited = get_post_meta( $sid, self::EDITED_KEY, true );
 		$edited = is_array( $edited ) ? $edited : array();
-		$defs   = self::field_defs();
-		$push   = array();
+		foreach ( array_keys( $push ) as $short ) $edited[ $short ] = time();
+		update_post_meta( $sid, self::EDITED_KEY, $edited );
+		self::queue_push( $sid );
+		return '';
+	}
+
+	/** Field => value here, for each synced field that differs from what both sides last agreed. */
+	private static function changed( $sid, $shadow, $defs ) {
+		$out = array();
 		foreach ( self::sync_keys( $defs ) as $short => $type ) {
 			if ( ! isset( $shadow[ $short ] ) ) continue;
 			$h = self::here( $sid, $short, $type );
 			if ( $h === $shadow[ $short ]['here'] ) continue;
-			$edited[ $short ] = time();
-			$push[ $short ]   = $h;
+			$out[ $short ] = $h;
 		}
-		if ( ! $push ) return '';
-		update_post_meta( $sid, self::EDITED_KEY, $edited );
-		return self::push( $sid, $rid, $push, $defs );
+		return $out;
+	}
+
+	/**
+	 * The student's changes, to go at the end of this request. A cron
+	 * event a minute out is the safety net, for a request that ends before
+	 * it gets there; a push that runs takes it away again.
+	 */
+	public static function queue_push( $sid ) {
+		$sid = (int) $sid;
+		if ( ! $sid || self::$pulling ) return;
+		self::$queued[ $sid ] = true;
+		if ( ! self::$hooked ) {
+			// Late, after WordPress has flushed the page out of its buffers.
+			add_action( 'shutdown', array( __CLASS__, 'at_shutdown' ), 100 );
+			self::$hooked = true;
+		}
+		self::schedule_push( $sid );
+	}
+
+	/** At the end of the request: the page is handed to the browser first, then the pushes run. */
+	public static function at_shutdown() {
+		if ( ! self::$queued ) return;
+		// PHP-FPM sends the response and closes the connection here, so
+		// the person's redirect is not held up by GoHighLevel. Without it
+		// (the command line, mod_php) the pushes still run, just before the
+		// response ends, as they did before.
+		if ( function_exists( 'fastcgi_finish_request' ) ) fastcgi_finish_request();
+		if ( function_exists( 'ignore_user_abort' ) ) ignore_user_abort( true );
+		self::run_queued_pushes();
+	}
+
+	/** Every push waiting in this request, each once. Public so a test can stand in for the end of the request. */
+	public static function run_queued_pushes() {
+		$sids = array_keys( self::$queued );
+		self::$queued = array();
+		foreach ( $sids as $sid ) self::push_now( $sid );
+	}
+
+	/**
+	 * One student's changes sent now, as they stand now: the values are
+	 * read again here, so a second save before this ran sends its own
+	 * values, and a push that finds nothing different sends nothing.
+	 *
+	 * @return string '' when sent or nothing to send, else why not
+	 */
+	public static function push_now( $sid ) {
+		$sid = (int) $sid;
+		if ( ! $sid || self::$pulling || ! self::configured() ) return '';
+		$rid = BFTD_CRM::linked( $sid );
+		if ( '' === $rid ) { self::unschedule_push( $sid ); return ''; }
+		// Another push for this student is under way: the safety net stays,
+		// so whatever that one missed still goes a minute from now.
+		if ( ! self::lock_push( $sid ) ) { self::schedule_push( $sid ); return ''; }
+		$err    = '';
+		$shadow = get_post_meta( $sid, self::SHADOW_KEY, true );
+		$defs   = self::field_defs();
+		$push   = is_array( $shadow ) && $shadow ? self::changed( $sid, $shadow, $defs ) : array();
+		if ( $push ) $err = self::push( $sid, $rid, $push, $defs );
+		$after = get_post_meta( $sid, self::SHADOW_KEY, true );
+		// A save that landed while this one was sending is still owed a push.
+		if ( $push && '' === $err && is_array( $after ) && self::changed( $sid, $after, $defs ) ) self::schedule_push( $sid );
+		else self::unschedule_push( $sid );
+		self::unlock_push( $sid );
+		return $err;
+	}
+
+	private static function schedule_push( $sid ) {
+		if ( ! function_exists( 'wp_schedule_single_event' ) || ! function_exists( 'wp_next_scheduled' ) ) return;
+		if ( ! wp_next_scheduled( self::PUSH_HOOK, array( (int) $sid ) ) ) wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::PUSH_HOOK, array( (int) $sid ) );
+	}
+
+	private static function unschedule_push( $sid ) {
+		if ( function_exists( 'wp_clear_scheduled_hook' ) ) wp_clear_scheduled_hook( self::PUSH_HOOK, array( (int) $sid ) );
+	}
+
+	/**
+	 * An option row can only be inserted once, so of two pushes for one
+	 * student at the same moment only one goes ahead (the way the schedule's
+	 * send is held to one at a time). One left by a push that died lapses
+	 * after three minutes, longer than the slowest push can take.
+	 */
+	private static function lock_push( $sid ) {
+		if ( ! function_exists( 'add_option' ) ) return true;
+		$key = self::PUSH_LOCK . (int) $sid;
+		if ( add_option( $key, time(), '', false ) ) return true;
+		if ( time() - (int) get_option( $key, 0 ) < 3 * MINUTE_IN_SECONDS ) return false;
+		update_option( $key, time(), false );
+		return true;
+	}
+
+	private static function unlock_push( $sid ) {
+		if ( function_exists( 'delete_option' ) ) delete_option( self::PUSH_LOCK . (int) $sid );
 	}
 
 	/** Remember that this person from GoHighLevel was added, so removing them here is final. */

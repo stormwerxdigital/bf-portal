@@ -20,6 +20,7 @@ $GLOBALS['CALLS'] = array(); $GLOBALS['ZONE'] = 'America/Vancouver'; $GLOBALS['L
 function wp_remote_request($url, $args) {
   $path = parse_url($url, PHP_URL_PATH);
   $GLOBALS['CALLS'][] = array($args['method'], $path, $args['headers']['Version']);
+  if (!empty($GLOBALS['CAL_DOWN']) && '/calendars/' === $path) return array('code' => 503, 'body' => json_encode(array('message' => 'Service Unavailable')));
   if ('/calendars/' === $path) return array('code' => 200, 'body' => json_encode(array('calendars' => array(
     array('id' => 'CAL-L', 'name' => 'Reading Specialist - Laurel', 'calendarType' => 'round_robin', 'isActive' => true, 'teamMembers' => array(array('userId' => 'U-L'))),
     array('id' => 'CAL-C', 'name' => 'Reading Specialist - Candace', 'calendarType' => 'round_robin', 'isActive' => true, 'teamMembers' => array(array('userId' => 'U-C'))),
@@ -70,6 +71,14 @@ check('laurel@example.test' === $r['users']['U-L']['email'] && 'Candice Paluck' 
 check(in_array(array('GET', '/calendars/', '2021-04-15'), $GLOBALS['CALLS'], true), 'calendars are read with the version GoHighLevel\'s calendar API asks for');
 $n = count($GLOBALS['CALLS']); BFTD_Calendars::read();
 check($n === count($GLOBALS['CALLS']), 'and kept ten minutes rather than read on every load');
+$keep = $GLOBALS['T']; unset($GLOBALS['T'][BFTD_Calendars::CACHE]); $GLOBALS['CAL_DOWN'] = 1; $n = count($GLOBALS['CALLS']);
+$a = BFTD_Calendars::read(false, BFTD_GHL::QUICK); $b = BFTD_Calendars::read(false, BFTD_GHL::QUICK);
+check(!$a['ok'] && $a === $b && 'Service Unavailable' === $b['error'] && 1 === count($GLOBALS['CALLS']) - $n, 'GoHighLevel down: a screen gets the same failure, and asks once a minute, not at every load');
+BFTD_Calendars::read();
+check(2 === count($GLOBALS['CALLS']) - $n, 'while the schedule\'s send, which is patient, still asks for itself');
+$GLOBALS['T'] = $keep; BFTD_Calendars::read(true);
+check($keep[BFTD_Calendars::CACHE] === $GLOBALS['T'][BFTD_Calendars::CACHE], 'and a failed Refresh leaves the last good answer in use');
+$GLOBALS['CAL_DOWN'] = 0;
 
 /* ---- suggestions ---- */
 $s = BFTD_Calendars::suggest($r, BFTD_Calendars::staff_by_email());

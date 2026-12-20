@@ -27,7 +27,7 @@ class BFTD_Calendars {
   const CHECKED = 'bftd_tz_check';
   public static function offset() { return -420; }
   public static function calendar_for($uid) { return 5 === (int) $uid ? 'CAL-L' : ''; }
-  public static function read() { return array('calendars' => array('CAL-L' => array('members' => array('U-L')))); }
+  public static function read($fresh = false, $o = array()) { $GLOBALS['READ_OPTS'][] = $o; return array('calendars' => array('CAL-L' => array('members' => array('U-L')))); }
 }
 class BFTD_Schedule {
   public static function closed_on($d) { return '7' === gmdate('N', strtotime($d . ' 12:00:00 UTC')) ? 'Sunday' : ''; }
@@ -37,11 +37,14 @@ class BFTD_Schedule {
   public static function clash_at($tutor, $date, $time, $mins, $ignore = 0) { return $GLOBALS['CLASH'][$date] ?? false; }
 }
 class BFTD_GHL {
+  const QUICK = array('timeout' => 6, 'max_tries' => 1);
   public static function configured() { return true; }
   public static function location() { return 'LOC'; }
-  public static function request($m, $path, $q = array(), $b = null, $v = '') {
+  public static function request($m, $path, $q = array(), $b = null, $v = '', $o = array()) {
     $GLOBALS['CALLS'][] = array($m, $path, $q);
+    $GLOBALS['OPTS'][] = $o;
     if ('/calendars/events' === $path) return array(200, array('events' => $GLOBALS['GHL_EVENTS']), '');
+    if ('/calendars/blocked-slots' === $path && !empty($GLOBALS['BLOCKS_DOWN'])) return array(503, null, 'Service Unavailable');
     if ('/calendars/blocked-slots' === $path) return array(200, array('events' => $GLOBALS['GHL_BLOCKS']), '');
     if (false !== strpos($path, '/free-slots')) return !empty($GLOBALS['FREE_FAILS']) ? array(500, null, 'try later') : array(200, $GLOBALS['GHL_FREE'], '');
     return array(404, null, 'not found');
@@ -104,6 +107,8 @@ check(1 === ($paths['/calendars/events'] ?? 0) && 1 === ($paths['/calendars/bloc
 $calls = count($GLOBALS['CALLS']);
 $A::check(5, 40, array('date' => $mon, 'time' => '16:00', 'minutes' => 50, 'repeat' => 'weekly', 'until' => $d(5)));
 check($calls === count($GLOBALS['CALLS']), 'and not again for a minute, so checking as somebody types is cheap');
+check($GLOBALS['OPTS'] && array() === array_filter($GLOBALS['OPTS'], function ($o) { return BFTD_GHL::QUICK !== $o; }) && array() === array_filter($GLOBALS['READ_OPTS'], function ($o) { return BFTD_GHL::QUICK !== $o; }),
+  'somebody is waiting on a check, so each read of GoHighLevel gets one quick try, the calendars included (no retries and sleeps on a busy GoHighLevel)');
 
 echo "\nThe portal's own sessions:\n";
 $GLOBALS['TRANS'] = array();
@@ -122,6 +127,21 @@ $GLOBALS['CLASH'][$d(1)] = array('time' => '16:00', 'student' => 41);
 check(0 === strpos($A::guard(5, 40, $b, true), 'Not booked: '), 'but never over another of the portal\'s own sessions');
 $GLOBALS['CLASH'] = array();
 check('' === $A::guard(5, 40, array('date' => $d(4), 'time' => '16:00', 'minutes' => 50, 'repeat' => 'once'), false), 'a free time books with nothing said');
+
+// The check at a save decides whether a booking goes in over a clash, and
+// does not say when GoHighLevel could not be read, so it is patient.
+$GLOBALS['TRANS'] = array(); $GLOBALS['OPTS'] = array(); $GLOBALS['READ_OPTS'] = array();
+$A::guard(5, 40, $b, false);
+check($GLOBALS['OPTS'] && array() === array_filter($GLOBALS['OPTS'], function ($o) { return array() !== $o; }) && array() === array_filter($GLOBALS['READ_OPTS'], function ($o) { return array() !== $o; }),
+  'a save asks GoHighLevel with the patient defaults (retries on a busy answer), not the quick try');
+$GLOBALS['TRANS'] = array(); $GLOBALS['FREE_FAILS'] = 1;
+$A::check(5, 40, array('date' => $d(6), 'time' => '16:00', 'minutes' => 50, 'repeat' => 'once'));
+$GLOBALS['FREE_FAILS'] = 0; $n = count($GLOBALS['CALLS']);
+$A::guard(5, 40, array('date' => $d(6), 'time' => '16:00', 'minutes' => 50, 'repeat' => 'once'), false);
+check(count($GLOBALS['CALLS']) > $n, 'and it asks again rather than take a failure kept from a check a moment ago');
+$GLOBALS['OPTS'] = array(); $GLOBALS['TRANS'] = array();
+$A::check(5, 40, array('date' => $d(4), 'time' => '16:00', 'minutes' => 50, 'repeat' => 'once'));
+check($GLOBALS['OPTS'] && array() === array_filter($GLOBALS['OPTS'], function ($o) { return BFTD_GHL::QUICK !== $o; }), 'while checking as somebody types after a save is quick again');
 
 echo "\nAsked by a tutor about somebody else's time (1.226.4):\n";
 $GLOBALS['MANAGERS'] = array(9); $GLOBALS['SEES'] = array(7 => array(40), 5 => array(40, 41));
@@ -191,6 +211,10 @@ $kinds = function ($r) { return array_column($r['conflicts'], 2); };
 check(in_array('blocked', $kinds($fri), true) && !in_array('blocked', $kinds($sat), true), 'a block of a whole day covers the day it starts on, morning included, and not the next morning');
 $ev = $A::blocked_events(array(5), $mon, $d(6));
 check(1 === count($ev) && '00:00' === $ev[0]['start'] && '23:59' === $ev[0]['end'] && $d(2) === $ev[0]['date'], 'and shows on the calendar as all of that day');
+$GLOBALS['TRANS'] = array(); $GLOBALS['BLOCKS_DOWN'] = 1; $GLOBALS['OPTS'] = array(); $n = count($GLOBALS['CALLS']);
+$a = $A::blocked_events(array(5), $mon, $d(6)); $b = $A::blocked_events(array(5), $mon, $d(6));
+check(array() === $a && array() === $b && 1 === count($GLOBALS['CALLS']) - $n && array(BFTD_GHL::QUICK) === $GLOBALS['OPTS'], 'GoHighLevel down: nothing blocked is shown, as before, one quick try, and not asked again within the minute');
+$GLOBALS['BLOCKS_DOWN'] = 0;
 
 echo "\nWired in:\n";
 $sc = file_get_contents(BFTD_PATH . 'includes/class-bftd-schedule.php');

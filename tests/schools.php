@@ -41,11 +41,13 @@ class BFTD_Fields {
 class BFTD_Roles { public static function can_administer() { return $GLOBALS['ADMIN']; } public static function is_staff() { return true; } }
 class BFTD_CRM { public static function linked($sid) { return 'rec' . $sid; } }
 class BFTD_GHL {
+  const QUICK = array('timeout' => 6, 'max_tries' => 1);
   public static function configured() { return true; }
   public static function location() { return 'loc1'; }
   public static function send_changes($sid, $rid) { $GLOBALS['SENT'][] = $sid; }
-  public static function request($m, $path, $q = array(), $b = null, $v = 'v3') {
+  public static function request($m, $path, $q = array(), $b = null, $v = 'v3', $o = array()) {
     $GLOBALS['CALLS']++;
+    $GLOBALS['OPTS'][] = $o;
     if ('/businesses/' !== $path) return array(404, null, 'no');
     return array(200, array('businesses' => array_slice($GLOBALS['COMPANIES'], $q['skip'], $q['limit'])), '');
   }
@@ -85,6 +87,11 @@ $c = BFTD_Schools::companies();
 check(132 === count($c) && 2 === $CALLS, 'every page is read, 100 at a time, got ' . count($c) . ' in ' . $CALLS . ' requests');
 BFTD_Schools::companies(); BFTD_Schools::search('bow');
 check(2 === $CALLS, 'and searching uses the copy, not GoHighLevel each time');
+check(array(BFTD_GHL::QUICK, BFTD_GHL::QUICK) === $OPTS, 'read for the school box, each page gets one quick try');
+$TR_KEEP = $TR; $OPTS = array(); $CALLS = 0;
+BFTD_Schools::companies(true);
+check(array(array(), array()) === $OPTS, 'and Refresh, asked for, keeps the patient retries');
+$TR = $TR_KEEP; $CALLS = 2;
 
 echo "\nSearching:\n";
 $r = BFTD_Schools::search('bow riv');

@@ -20,7 +20,8 @@ define('BFTD_GHL_LOCATION', 'LOC42');
 $GLOBALS['CALLS'] = array(); $GLOBALS['GHL_EVENTS'] = array(); $GLOBALS['APPT'] = array();
 function wp_remote_request($url, $args) {
   $m = $args['method']; $path = parse_url($url, PHP_URL_PATH); parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
-  $GLOBALS['CALLS'][] = array($m, $path, isset($args['body']) ? json_decode($args['body'], true) : null, $q);
+  $GLOBALS['CALLS'][] = array($m, $path, isset($args['body']) ? json_decode($args['body'], true) : null, $q, $args['timeout'] ?? null);
+  if (!empty($GLOBALS['GHL_DOWN'])) return array('code' => 503, 'body' => json_encode(array('message' => 'Service Unavailable')));
   if ('GET' === $m && '/calendars/events' === $path) return array('code' => 200, 'body' => json_encode(array('events' => $GLOBALS['GHL_EVENTS'][$q['calendarId']] ?? array())));
   if ('GET' === $m && 0 === strpos($path, '/calendars/events/appointments/')) { $id = substr($path, strlen('/calendars/events/appointments/')); return isset($GLOBALS['APPT'][$id]) ? array('code' => 200, 'body' => json_encode(array('appointment' => $GLOBALS['APPT'][$id]))) : array('code' => 404, 'body' => json_encode(array('message' => 'Not found'))); }
   if ('PUT' === $m) return array('code' => 200, 'body' => '{}');
@@ -126,6 +127,13 @@ $tutG = BFTD_Calendar_View::ghl_events(array(4), '2026-11-15', '2026-11-21', 6);
 check(false === $tutG[0]['can_edit'], 'a tutor cannot change one on another tutor\'s calendar');
 $n = count(calls('GET')); BFTD_Calendar_View::events('2026-11-15', '2026-11-21', array(), 4);
 check($n === count(calls('GET')), 'GoHighLevel is asked again only after five minutes');
+check(array() === array_filter(calls('GET'), function ($c) { return 6 !== $c[4]; }), 'somebody is waiting on the calendar, so each read is a quick one');
+$GLOBALS['GHL_DOWN'] = 1; $n = count(calls('GET'));
+$down  = BFTD_Calendar_View::ghl_events(array(4, 5, 6), '2026-12-06', '2026-12-12', 4);
+$first = count(calls('GET')) - $n; $n = count(calls('GET'));
+$down2 = BFTD_Calendar_View::ghl_events(array(4, 5, 6), '2026-12-06', '2026-12-12', 4);
+check(array() === $down && array() === $down2 && $first >= 1 && $n === count(calls('GET')), 'GoHighLevel down: no appointments shown, as before, and not asked again within the minute (asked ' . $first . ' times, then ' . (count(calls('GET')) - $n) . ')');
+$GLOBALS['GHL_DOWN'] = 0;
 
 /* ---- changing a GoHighLevel appointment ---- */
 $GLOBALS['APPT']['G1'] = array('id' => 'G1', 'calendarId' => 'CAL-L', 'title' => 'Reading assessment: Pat', 'startTime' => '2026-11-19T10:00:00-07:00', 'endTime' => '2026-11-19T11:00:00-07:00');

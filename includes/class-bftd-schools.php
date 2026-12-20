@@ -152,12 +152,15 @@ class BFTD_Schools {
 			if ( get_transient( self::CACHE_ERR ) ) return array();
 		}
 		if ( ! class_exists( 'BFTD_GHL' ) || ! BFTD_GHL::configured() ) return array();
-		$out = array();
-		$err = '';
+		// A read for the school box or the Schools page has somebody waiting,
+		// so each page gets one quick try; Refresh is asked for, and patient.
+		$opts = $refresh ? array() : BFTD_GHL::QUICK;
+		$out  = array();
+		$err  = '';
 		for ( $page = 0; $page < self::MAX_PAGES; $page++ ) {
 			$rows = null;
 			foreach ( array( 'v3', '2021-07-28' ) as $v ) {
-				list( $code, $data, $e ) = BFTD_GHL::request( 'GET', '/businesses/', array( 'locationId' => BFTD_GHL::location(), 'limit' => 100, 'skip' => $page * 100 ), null, $v );
+				list( $code, $data, $e ) = BFTD_GHL::request( 'GET', '/businesses/', array( 'locationId' => BFTD_GHL::location(), 'limit' => 100, 'skip' => $page * 100 ), null, $v, $opts );
 				if ( $code >= 200 && $code < 300 && is_array( $data ) ) { $rows = (array) ( $data['businesses'] ?? array() ); $err = ''; break; }
 				$err = 401 === $code || 403 === $code
 					? 'GoHighLevel would not show its Companies. The private integration needs permission to read businesses (businesses.readonly).'
@@ -175,7 +178,9 @@ class BFTD_Schools {
 			return array();
 		}
 		delete_transient( self::CACHE_ERR );
-		set_transient( self::CACHE, $out, HOUR_IN_SECONDS );
+		// A list cut short by a failed page is kept a minute, not the hour,
+		// so the missing Companies come back at the next read.
+		set_transient( self::CACHE, $out, '' !== $err ? MINUTE_IN_SECONDS : HOUR_IN_SECONDS );
 		return $out;
 	}
 

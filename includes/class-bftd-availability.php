@@ -63,11 +63,25 @@ class BFTD_Availability {
 	/* What GoHighLevel holds                                              */
 	/* ------------------------------------------------------------------ */
 
+	/**
+	 * Set while a booking is being saved (guard()). Checking as somebody
+	 * types can make do with one quick try, because it says when GoHighLevel
+	 * could not be read. The check at the save decides whether a booking
+	 * goes in over a clash and does not say so, so it keeps the patient
+	 * retries and never takes a failure kept from a minute ago.
+	 */
+	private static $patient = false;
+
+	/** How to ask GoHighLevel right now: quick while somebody types, patient at a save. */
+	private static function opts() {
+		return self::$patient ? array() : BFTD_GHL::QUICK;
+	}
+
 	/** The tutor's GoHighLevel calendar and user: array( calendar id, user id ), or blanks. */
 	public static function where( $tutor_id ) {
 		$cal = class_exists( 'BFTD_Calendars' ) ? BFTD_Calendars::calendar_for( (int) $tutor_id ) : '';
 		if ( '' === $cal ) return array( '', '' );
-		$read = BFTD_Calendars::read();
+		$read = BFTD_Calendars::read( false, self::opts() );
 		return array( $cal, (string) ( $read['calendars'][ $cal ]['members'][0] ?? '' ) );
 	}
 
@@ -94,12 +108,14 @@ class BFTD_Availability {
 		$to   = (int) $to + ( ( DAY_IN_SECONDS - ( (int) $to % DAY_IN_SECONDS ) ) % DAY_IN_SECONDS );
 		$key = self::CACHE . md5( $cal . '|' . $user . '|' . $from . '|' . $to );
 		$hit = get_transient( $key );
-		if ( is_array( $hit ) ) return $hit;
+		if ( is_array( $hit ) && ( ! self::$patient || ! empty( $hit['ok'] ) ) ) return $hit;
 
+		// Somebody is waiting on this. While they type, each read gets one quick
+		// try and a failure is kept a minute below; at a save, see opts().
 		$out  = array( 'ok' => true, 'booked' => array(), 'blocked' => array(), 'free' => null );
 		$span = array( 'locationId' => BFTD_GHL::location(), 'startTime' => $from * 1000, 'endTime' => $to * 1000 );
 
-		list( , $data, $err ) = BFTD_GHL::request( 'GET', '/calendars/events', $span + ( '' !== $user ? array( 'userId' => $user ) : array( 'calendarId' => $cal ) ), null, BFTD_Bookings::VERSION );
+		list( , $data, $err ) = BFTD_GHL::request( 'GET', '/calendars/events', $span + ( '' !== $user ? array( 'userId' => $user ) : array( 'calendarId' => $cal ) ), null, BFTD_Bookings::VERSION, self::opts() );
 		if ( '' !== $err ) $out['ok'] = false;
 		foreach ( (array) ( $data['events'] ?? array() ) as $e ) {
 			if ( empty( $e['id'] ) || ! empty( $e['deleted'] ) ) continue;
@@ -108,7 +124,7 @@ class BFTD_Availability {
 		}
 
 		if ( '' !== $user ) {
-			list( , $data, $err ) = BFTD_GHL::request( 'GET', '/calendars/blocked-slots', $span + array( 'userId' => $user ), null, BFTD_Bookings::VERSION );
+			list( , $data, $err ) = BFTD_GHL::request( 'GET', '/calendars/blocked-slots', $span + array( 'userId' => $user ), null, BFTD_Bookings::VERSION, self::opts() );
 			if ( '' !== $err ) $out['ok'] = false;
 			foreach ( (array) ( $data['events'] ?? $data['blockedSlots'] ?? array() ) as $b ) {
 				if ( empty( $b['id'] ) || ! empty( $b['deleted'] ) ) continue;
@@ -125,7 +141,7 @@ class BFTD_Availability {
 			$q = array( 'startDate' => $a * 1000, 'endDate' => min( $to, $a + 30 * DAY_IN_SECONDS ) * 1000 );
 			if ( '' !== $zone ) $q['timezone'] = $zone;
 			if ( '' !== $user ) $q['userId'] = $user;
-			list( , $data, $err ) = BFTD_GHL::request( 'GET', '/calendars/' . rawurlencode( $cal ) . '/free-slots', $q, null, BFTD_Bookings::VERSION );
+			list( , $data, $err ) = BFTD_GHL::request( 'GET', '/calendars/' . rawurlencode( $cal ) . '/free-slots', $q, null, BFTD_Bookings::VERSION, self::opts() );
 			if ( '' !== $err ) { $free = null; $out['ok'] = false; break; }
 			foreach ( (array) $data as $day => $v ) {
 				if ( ! is_array( $v ) || ! isset( $v['slots'] ) ) continue;
@@ -286,7 +302,13 @@ class BFTD_Availability {
 	 * conflicts go ahead; one the portal's own rule refuses never does.
 	 */
 	public static function guard( $tutor_id, $student_id, $b, $override = false ) {
-		$r = self::check( $tutor_id, $student_id, $b, get_current_user_id() );
+		self::$patient = true;
+		if ( class_exists( 'BFTD_GHL' ) && method_exists( 'BFTD_GHL', 'reset_breaker' ) ) BFTD_GHL::reset_breaker();
+		try {
+			$r = self::check( $tutor_id, $student_id, $b, get_current_user_id() );
+		} finally {
+			self::$patient = false;
+		}
 		if ( ! $r['conflicts'] ) return '';
 		if ( self::hard( $r ) ) {
 			$hard = array( 'conflicts' => array_values( array_filter( $r['conflicts'], function ( $c ) { return ! empty( $c[4] ); } ) ) );
@@ -362,10 +384,10 @@ class BFTD_Availability {
 			$key  = self::CACHE . 'b' . md5( $user . $from . $to );
 			$list = get_transient( $key );
 			if ( ! is_array( $list ) ) {
-				list( , $data, $err ) = BFTD_GHL::request( 'GET', '/calendars/blocked-slots', array( 'locationId' => BFTD_GHL::location(), 'userId' => $user, 'startTime' => $a * 1000, 'endTime' => $z * 1000 ), null, BFTD_Bookings::VERSION );
-				if ( '' !== $err ) continue;
-				$list = (array) ( $data['events'] ?? $data['blockedSlots'] ?? array() );
-				set_transient( $key, $list, 5 * MINUTE_IN_SECONDS );
+				list( , $data, $err ) = BFTD_GHL::request( 'GET', '/calendars/blocked-slots', array( 'locationId' => BFTD_GHL::location(), 'userId' => $user, 'startTime' => $a * 1000, 'endTime' => $z * 1000 ), null, BFTD_Bookings::VERSION, BFTD_GHL::QUICK );
+				// As on the calendar: a failure shows nothing blocked, as before, and is kept a minute.
+				$list = '' !== $err ? array() : (array) ( $data['events'] ?? $data['blockedSlots'] ?? array() );
+				set_transient( $key, $list, '' !== $err ? MINUTE_IN_SECONDS : 5 * MINUTE_IN_SECONDS );
 			}
 			foreach ( $list as $b ) {
 				if ( empty( $b['id'] ) || ! empty( $b['deleted'] ) ) continue;

@@ -312,10 +312,12 @@ class BFTD_Calendar_View {
 				$end   = ( strtotime( $to . ' 23:59:59 UTC' ) + 86400 ) * 1000;
 				list( , $data, $err ) = BFTD_GHL::request( 'GET', '/calendars/events', array(
 					'locationId' => BFTD_GHL::location(), 'calendarId' => $cal, 'startTime' => $start, 'endTime' => $end,
-				), null, BFTD_Bookings::VERSION );
-				if ( '' !== $err ) continue;
-				$list = (array) ( $data['events'] ?? array() );
-				set_transient( $ck, $list, 5 * MINUTE_IN_SECONDS );
+				), null, BFTD_Bookings::VERSION, BFTD_GHL::QUICK );
+				// A failure shows as no appointments, as it always has, and is
+				// kept for a minute, so a GoHighLevel that is down or slow is
+				// asked once a minute rather than at every load for every tutor.
+				$list = '' !== $err ? array() : (array) ( $data['events'] ?? array() );
+				set_transient( $ck, $list, '' !== $err ? MINUTE_IN_SECONDS : 5 * MINUTE_IN_SECONDS );
 			}
 			foreach ( $list as $e ) {
 				if ( empty( $e['id'] ) || ! empty( $e['deleted'] ) ) continue;
