@@ -153,7 +153,7 @@ class BFTD_Report_View {
 		?>
 		<h2 style="margin:30px 0 12px" id="dxdoc">Assessment details</h2>
 		<p class="lede dim" style="max-width:64ch;margin-bottom:14px">Every area in full, then strengths and
-			areas for growth, the recommended approach, the instructional plan and the conclusion.</p>
+			areas for growth, the recommended approach and the instructional plan.</p>
 		<div id="dxplan">
 			<?php
 			foreach ( $sections as $id => $section ) {

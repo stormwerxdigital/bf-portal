@@ -78,5 +78,7 @@ check('Reading rate (words per minute) below enrolled grade level' === $rf[2]['t
 foreach (array('Spelling common vowel sounds (e.g., bat, bet, bit, bot, but)', '2-3 letter basic spellings (th, ch, sh, wh, ck, tch)', '2-4 letter advanced spellings (e.g., ee, igh, eigh)') as $t) check(in_array($t, $txt($gr['Spelling']), true), $t);
 check(in_array('Use of punctuation other than periods. Example: comma, semi-colon, colon, possessive', $txt($gr['Writing']), true), 'punctuation other than periods');
 
+check(false === strpos(file_get_contents(BFTD_PATH . 'includes/class-bftd-report-view.php'), 'and the conclusion'), 'the report does not promise a conclusion it no longer has (1.233.2)');
+
 echo $fail ? "\n$fail failure(s)\n" : "\nAll checks passed.\n";
 exit($fail ? 1 : 0);
