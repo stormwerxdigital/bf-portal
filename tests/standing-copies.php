@@ -16,6 +16,7 @@ function update_post_meta($id, $k, $v) { $GLOBALS['META'][$id][$k] = $v; return 
 function delete_post_meta($id, $k) { unset($GLOBALS['META'][$id][$k]); return true; }
 function get_current_user_id() { return 7; }
 if (!function_exists('wp_unslash')) { function wp_unslash($v) { return $v; } }
+class BFTD_Items { const PRIORITY = 'priority'; const REVIEW = 'review'; }
 class BFTD_Roles { public static function rank($u) { return $GLOBALS['RANK']; } public static function tiers() { return array(); } }
 class BFTD_Settings { public static $text = array(); public static function standing_text($k = null) { return self::$text[$k] ?? ''; } }
 class BFTD_Audit {
@@ -75,6 +76,12 @@ check(BFTD_Fields::section_has_content(3, $w[0]), 'wording written for this chil
 $put(3, $w, '');
 $put(3, array('dxsec-6', 'body_after'), '<p>Seen today.</p>');
 check(BFTD_Fields::section_has_content(3, $w[0]), 'and so do notes');
+
+require_once BFTD_PATH . 'includes/class-bftd-sample.php';
+$demo = BFTD_Sample::get('diagnostic');
+BFTD_Fields::use_fixture($demo['fields']);
+foreach (BFTD_Schema::sections() as $sid => $s) if (!empty($s['always'])) check(BFTD_Fields::is_visible(0, $sid) && BFTD_Fields::section_has_content(0, $sid), "the demo report has the $s[label] too (1.233.1)");
+BFTD_Fields::clear_fixture();
 
 echo "\nA senior manager's save:\n";
 $types = array(); foreach (array('bftd_assessment', 'assessment') as $t) if (BFTD_Schema::sections_for_post_type($t)) $types[] = $t;

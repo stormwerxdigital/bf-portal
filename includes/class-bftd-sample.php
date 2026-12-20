@@ -364,7 +364,9 @@ HTML,
 				) ),
 			),
 
-			// The recommended approach is the practice's standing wording.
+			// The recommended approach is the practice's standing wording, so
+			// there is nothing to give it but its place (1.233.1).
+			'sec-recommended-approach' => array(),
 
 			'sec-instructional-plan' => array(
 				'intro' => '<p>The diagnostic showed Demo&#8217;s strengths and the areas that need more support. This plan turns those results into next steps and sets out the skills we&#8217;ll focus on. Each activity builds several skills at once. Reading and spelling are taught through sounds, not letter names. Patterns and strategies, not rules. Steady forward movement with spiral review, not having to master each step before moving on. Together, these speed up reading and spelling progress. Along the way, you&#8217;ll get regular updates.</p>',
