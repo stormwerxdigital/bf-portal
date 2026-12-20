@@ -104,11 +104,26 @@ class BFTD_GHL {
 	}
 
 	public static function hourly() {
-		self::sync( 0, 'the hourly sync' );
-		// Current and pending students come in by themselves (Karl, 1.217.4:
-		// "all current or pending students are to be brought in automatically").
-		if ( self::configured() ) self::import_missing( true );
+		// The sync and the bring-in both need every GoHighLevel student. They
+		// are read once, fresh, at the start of the run and shared by the two,
+		// instead of the whole list being read twice an hour.
+		self::$run_students = false;
+		try {
+			self::sync( 0, 'the hourly sync' );
+			// Current and pending students come in by themselves (Karl, 1.217.4:
+			// "all current or pending students are to be brought in automatically").
+			if ( self::configured() ) self::import_missing( true );
+		} finally {
+			self::$run_students = null;
+		}
 	}
+
+	/**
+	 * The GoHighLevel students read fresh in this hourly run: null outside a
+	 * run, false in a run before the first good read, then that read. Only
+	 * the hourly run sets it, so every button keeps its own fresh read.
+	 */
+	private static $run_students = null;
 
 	/**
 	 * Students here that are not linked to GoHighLevel, by their name as
@@ -181,6 +196,7 @@ class BFTD_GHL {
 		$max_tries = max( 1, (int) $opts['max_tries'] );
 		$breaker   = ! empty( $opts['breaker'] );
 		if ( $breaker && self::$tripped ) return array( 0, null, 'GoHighLevel did not answer a moment ago, so it was not asked again.' );
+		if ( 'GET' !== strtoupper( (string) $method ) ) self::wrote( $path, $body );
 		$url = self::BASE . $path;
 		if ( $query ) $url .= ( false === strpos( $url, '?' ) ? '?' : '&' ) . http_build_query( $query );
 
@@ -224,6 +240,24 @@ class BFTD_GHL {
 				: 'HTTP ' . $code;
 		}
 		return array( $code, $data, $err );
+	}
+
+	/**
+	 * Something is about to change in GoHighLevel, so any copy read earlier
+	 * in this run that it could touch is dropped, and the next question asks
+	 * GoHighLevel again, exactly as it did before copies were kept. Dropped
+	 * before the change is sent, so even one that fails half way is not
+	 * answered from an old copy.
+	 */
+	private static function wrote( $path, $body ) {
+		$path = (string) $path;
+		// A student record changed (the search for students is a read, sent as a POST).
+		if ( 0 === strpos( $path, '/objects/' ) && false === strpos( $path, '/records/search' ) && is_array( self::$run_students ) ) {
+			self::$run_students = false;
+		}
+		if ( 0 === strpos( $path, '/calendars/' ) && class_exists( 'BFTD_Bookings' ) && method_exists( 'BFTD_Bookings', 'forget' ) ) {
+			BFTD_Bookings::forget( $path, $body );
+		}
 	}
 
 	/**
@@ -412,6 +446,8 @@ class BFTD_GHL {
 			$c = get_transient( self::CACHE );
 			if ( is_array( $c ) ) return $c;
 		}
+		// Within the hourly run, the read made at its start is still fresh.
+		if ( $fresh && is_array( self::$run_students ) ) return self::$run_students;
 		$out = array( 'ok' => false, 'error' => '', 'records' => array() );
 		if ( ! self::configured() ) { $out['error'] = 'The GoHighLevel token is not set up.'; return $out; }
 
@@ -446,6 +482,8 @@ class BFTD_GHL {
 
 		$out['ok'] = true;
 		set_transient( self::CACHE, $out, 10 * MINUTE_IN_SECONDS );
+		// Only a good read is shared: after a failure the next part of the run asks again, as before.
+		if ( $fresh && false === self::$run_students ) self::$run_students = $out;
 		return $out;
 	}
 
@@ -654,31 +692,39 @@ class BFTD_GHL {
 
 		$defs   = self::field_defs( true );                                // a field added in GoHighLevel arrives here
 		$lookup = array( 'contacts' => array(), 'users' => array() );   // each person read once a run
-		foreach ( self::linked_students() as $sid => $rid ) {
-			if ( $only && (int) $only !== $sid ) continue;
-			$row = array( 'student' => $sid, 'name' => get_the_title( $sid ), 'written' => array(), 'held' => array(), 'missing' => false );
-			if ( ! isset( $all['records'][ $rid ] ) ) {
-				$row['missing'] = true;           // linked to a record GoHighLevel no longer has
-			} else {
-				$m = self::merge( $sid, $rid, $all['records'][ $rid ], $defs );
-				$row['written'] = $m['written'];
-				$row['sent']    = $m['sent'];
-				$row['kept']    = $m['kept'];
-				if ( '' !== $m['error'] ) $row['error'] = $m['error'];
-				// Its caregivers, teachers and staff in GoHighLevel (1.176),
-				// the caregivers added by themselves (1.180).
-				$people = self::gather( $all['records'][ $rid ], $lookup );
-				update_post_meta( $sid, self::PEOPLE_KEY, $people );
-				// Offered, never added by itself (owner's decision, 1.226.7). The
-				// sync used to make portal accounts for GoHighLevel contacts and
-				// link existing accounts by email, so whoever could put an email
-				// on a contact there could be given a child's reports here. Each
-				// one now waits for a manager on the Caregivers and tutors tab.
-				self::quiet_earlier( $sid );
-				$row['added']  = array();
-				$row['offers'] = count( self::offers_for( $sid ) );
+		// A full sync notes the students it checked in one place, once, rather
+		// than writing the time on every student every hour (see mark_checked).
+		if ( ! $only ) self::$checked = array();
+		try {
+			foreach ( self::linked_students() as $sid => $rid ) {
+				if ( $only && (int) $only !== $sid ) continue;
+				$row = array( 'student' => $sid, 'name' => get_the_title( $sid ), 'written' => array(), 'held' => array(), 'missing' => false );
+				if ( ! isset( $all['records'][ $rid ] ) ) {
+					$row['missing'] = true;           // linked to a record GoHighLevel no longer has
+				} else {
+					$m = self::merge( $sid, $rid, $all['records'][ $rid ], $defs );
+					$row['written'] = $m['written'];
+					$row['sent']    = $m['sent'];
+					$row['kept']    = $m['kept'];
+					if ( '' !== $m['error'] ) $row['error'] = $m['error'];
+					// Its caregivers, teachers and staff in GoHighLevel (1.176),
+					// the caregivers added by themselves (1.180).
+					$people = self::gather( $all['records'][ $rid ], $lookup );
+					self::keep_people( $sid, $people );
+					// Offered, never added by itself (owner's decision, 1.226.7). The
+					// sync used to make portal accounts for GoHighLevel contacts and
+					// link existing accounts by email, so whoever could put an email
+					// on a contact there could be given a child's reports here. Each
+					// one now waits for a manager on the Caregivers and tutors tab.
+					self::quiet_earlier( $sid );
+					$row['added']  = array();
+					$row['offers'] = count( self::offers_for( $sid ) );
+				}
+				$log['rows'][] = $row;
 			}
-			$log['rows'][] = $row;
+			if ( ! $only ) update_option( self::CHECKED, array( 'when' => $log['when'], 'ids' => array_keys( self::$checked ) ), false );
+		} finally {
+			self::$checked = null;
 		}
 		$log['ok'] = true;
 		if ( ! $only ) update_option( self::SYNC_LOG, $log, false );
@@ -888,6 +934,46 @@ class BFTD_GHL {
 			return strcasecmp( $a['name'], $b['name'] );
 		} );
 		return $out;
+	}
+
+	/**
+	 * What the sync found, kept on the student only when it differs from what
+	 * is kept already. Its "when" is left out of the comparison: nothing reads
+	 * it or shows it, so a write that would change only that time is skipped,
+	 * which saves a database write per linked student every hour.
+	 */
+	private static function keep_people( $sid, $people ) {
+		$had = self::people( $sid );
+		if ( is_array( $had ) ) {
+			$a = $had;    unset( $a['when'] );
+			$b = $people; unset( $b['when'] );
+			if ( $a === $b ) return;
+		}
+		update_post_meta( $sid, self::PEOPLE_KEY, $people );
+	}
+
+	/** The last full sync's time and the students it checked: array( when, ids ). */
+	const CHECKED = 'bftd_ghl_checked';
+
+	/** The students checked so far in a full sync, as id => true; null outside one. */
+	private static $checked = null;
+
+	/**
+	 * "Last checked" on a student's record (1.182). A full sync collects the
+	 * students it checks and keeps them, with the time, in one option at the
+	 * end; a single student's sync, or a merge on its own, keeps the time on
+	 * the student as before. BFTD_CRM::last_synced reads both.
+	 */
+	private static function mark_checked( $sid ) {
+		if ( is_array( self::$checked ) ) { self::$checked[ (int) $sid ] = true; return; }
+		update_post_meta( $sid, BFTD_CRM::SYNCED_KEY, time() );
+	}
+
+	/** When the last full sync checked this student, or 0. */
+	public static function checked_at( $sid ) {
+		$c = get_option( self::CHECKED );
+		if ( ! is_array( $c ) || empty( $c['ids'] ) ) return 0;
+		return in_array( (int) $sid, array_map( 'intval', (array) $c['ids'] ), true ) ? (int) ( $c['when'] ?? 0 ) : 0;
 	}
 
 	/** What the last sync found for a student, or null before the first one. */
@@ -1346,7 +1432,7 @@ class BFTD_GHL {
 		}
 		update_post_meta( $sid, self::SHADOW_KEY, $shadow );
 		// "Last checked" on the student's record (1.182: it said never).
-		update_post_meta( $sid, BFTD_CRM::SYNCED_KEY, time() );
+		self::mark_checked( $sid );
 
 		if ( $out['written'] ) {
 			BFTD_Audit::log( 'crm_synced', array( 'post_id' => $sid, 'student_id' => $sid,

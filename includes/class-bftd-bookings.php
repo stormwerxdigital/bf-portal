@@ -217,6 +217,117 @@ class BFTD_Bookings {
 	}
 
 	/**
+	 * Reads shared across the students of one batch: the hourly run, a send,
+	 * the tidy. Without it each student asked GoHighLevel for its tutor's
+	 * calendar and blocked time, so a tutor with twenty students had the
+	 * same calendar read twenty times an hour, against a limit staff on the
+	 * portal share. In a batch, each calendar's appointments and each tutor's
+	 * blocked slots are read once, for the whole sixty days, and each student
+	 * is answered from that copy, cut to the dates it would have asked for.
+	 *
+	 * null outside a batch, so a single student's send or tidy asks as it
+	 * always did. Inside: depth (a send can run inside the hourly run), from
+	 * and to (the span read, in seconds), and the copies, events by calendar
+	 * and blocks by tutor, each a list, or false when the read failed.
+	 */
+	private static $batch = null;
+
+	/** A batch starts: reads from here on are shared until end_batch(). */
+	public static function begin_batch() {
+		if ( is_array( self::$batch ) ) { self::$batch['depth']++; return; }
+		$today = BFTD_Time::today();
+		// The sixty days the students' sessions fall in, with two days to
+		// spare at the start and three at the end, for time zones, a session
+		// running past midnight, and the hour either side each read adds.
+		self::$batch = array(
+			'depth'  => 1,
+			'from'   => (int) strtotime( $today . ' 00:00:00 UTC' ) - 2 * 86400,
+			'to'     => (int) strtotime( BFTD_Time::add_days( $today, self::WINDOW_DAYS ) . ' 00:00:00 UTC' ) + 3 * 86400,
+			'events' => array(),
+			'blocks' => array(),
+		);
+	}
+
+	/** The batch is over: the copies are dropped. */
+	public static function end_batch() {
+		if ( ! is_array( self::$batch ) ) return;
+		if ( --self::$batch['depth'] < 1 ) self::$batch = null;
+	}
+
+	/**
+	 * A calendar's appointments ('events', by calendar id) or a tutor's
+	 * blocked slots ('blocks', by user id) from $a to $b, in seconds, as
+	 * GoHighLevel lists them. Null when GoHighLevel could not be read.
+	 *
+	 * In a batch, from the shared copy, keeping only what starts from $a to
+	 * $b, the part a read of just those dates returns. Outside a batch, or
+	 * for dates the copy does not cover, or when the shared read failed, it
+	 * asks GoHighLevel for exactly those dates, as it always did, so a
+	 * failure goes the way it went before.
+	 */
+	private static function listed( $kind, $key, $a, $b ) {
+		$path  = 'events' === $kind ? '/calendars/events' : '/calendars/blocked-slots';
+		$field = 'events' === $kind ? 'calendarId' : 'userId';
+		$run   = self::$batch;
+		if ( is_array( $run ) && $a >= $run['from'] && $b <= $run['to'] ) {
+			if ( ! array_key_exists( $key, self::$batch[ $kind ] ) ) {
+				list( , $data, $err ) = BFTD_GHL::request( 'GET', $path, array(
+					'locationId' => BFTD_GHL::location(), $field => $key,
+					'startTime'  => $run['from'] * 1000, 'endTime' => $run['to'] * 1000,
+				), null, self::VERSION );
+				self::$batch[ $kind ][ $key ] = '' === $err ? self::rows( $kind, $data ) : false;
+			}
+			$all = self::$batch[ $kind ][ $key ];
+			if ( is_array( $all ) ) {
+				return array_values( array_filter( $all, function ( $e ) use ( $a, $b ) {
+					$s = (int) strtotime( (string) ( $e['startTime'] ?? '' ) );
+					return $s && $s >= $a && $s <= $b;
+				} ) );
+			}
+		}
+		list( , $data, $err ) = BFTD_GHL::request( 'GET', $path, array(
+			'locationId' => BFTD_GHL::location(), $field => $key,
+			'startTime'  => $a * 1000, 'endTime' => $b * 1000,
+		), null, self::VERSION );
+		return '' === $err ? self::rows( $kind, $data ) : null;
+	}
+
+	/** The list in a GoHighLevel answer: appointments under events; blocked slots under events or blockedSlots. */
+	private static function rows( $kind, $data ) {
+		if ( 'events' === $kind ) return array_values( (array) ( $data['events'] ?? array() ) );
+		return array_values( (array) ( $data['events'] ?? $data['blockedSlots'] ?? array() ) );
+	}
+
+	/**
+	 * A change is going to GoHighLevel's calendars (BFTD_GHL::request calls
+	 * this before any write there). Each copy it could touch is dropped,
+	 * so the next student on that calendar or tutor asks GoHighLevel again
+	 * and sees the change exactly as a fresh read would: the copy holding
+	 * the appointment or block by its id, and the calendar and tutor the
+	 * change names. A change that names none of these drops every copy.
+	 */
+	public static function forget( $path, $body = null ) {
+		if ( ! is_array( self::$batch ) ) return;
+		$body = is_array( $body ) ? $body : array();
+		$id   = preg_match( '#^/calendars/events/(?:appointments/)?([^/?]+)$#', (string) $path, $m ) ? rawurldecode( $m[1] ) : '';
+		$cal  = (string) ( $body['calendarId'] ?? '' );
+		$user = (string) ( $body['assignedUserId'] ?? '' );
+		$all  = '' === $id && '' === $cal && '' === $user;
+		foreach ( array( 'events' => $cal, 'blocks' => $user ) as $kind => $named ) {
+			foreach ( self::$batch[ $kind ] as $key => $list ) {
+				// A shared read that failed stays failed: a change does not make
+				// it work, and each student keeps asking for its own dates.
+				if ( ! is_array( $list ) ) continue;
+				$drop = $all || ( '' !== $named && (string) $key === $named );
+				if ( ! $drop && '' !== $id ) {
+					foreach ( $list as $e ) if ( (string) ( $e['id'] ?? '' ) === $id ) { $drop = true; break; }
+				}
+				if ( $drop ) unset( self::$batch[ $kind ][ $key ] );
+			}
+		}
+	}
+
+	/**
 	 * The live appointments on these sessions' calendars over their dates,
 	 * by sig(): sig => ids. Empty when GoHighLevel cannot be read, so a
 	 * failed read changes nothing (1.225.3).
@@ -232,12 +343,9 @@ class BFTD_Bookings {
 		}
 		$out = array();
 		foreach ( $span as $cal => $r ) {
-			list( , $data, $err ) = BFTD_GHL::request( 'GET', '/calendars/events', array(
-				'locationId' => BFTD_GHL::location(), 'calendarId' => $cal,
-				'startTime'  => ( $r[0] - 3600 ) * 1000, 'endTime' => ( $r[1] + 3600 ) * 1000,
-			), null, self::VERSION );
-			if ( '' !== $err ) continue;
-			foreach ( (array) ( $data['events'] ?? array() ) as $e ) {
+			$events = self::listed( 'events', $cal, $r[0] - 3600, $r[1] + 3600 );
+			if ( null === $events ) continue;
+			foreach ( $events as $e ) {
 				if ( empty( $e['id'] ) || ! empty( $e['deleted'] ) ) continue;
 				if ( 'cancelled' === strtolower( (string) ( $e['appointmentStatus'] ?? '' ) ) ) continue;
 				$out[ self::sig( $e['calendarId'] ?? $cal, $e['startTime'] ?? '', $e['title'] ?? '', $e['contactId'] ?? '' ) ][] = (string) $e['id'];
@@ -273,12 +381,9 @@ class BFTD_Bookings {
 		}
 		$gone = 0;
 		foreach ( $by as $user => $starts ) {
-			list( , $data, $err ) = BFTD_GHL::request( 'GET', '/calendars/blocked-slots', array(
-				'locationId' => BFTD_GHL::location(), 'userId' => $user,
-				'startTime'  => ( min( array_keys( $starts ) ) - 3600 ) * 1000, 'endTime' => ( max( array_keys( $starts ) ) + 7200 ) * 1000,
-			), null, self::VERSION );
-			if ( '' !== $err ) continue;
-			foreach ( (array) ( $data['events'] ?? $data['blockedSlots'] ?? array() ) as $b ) {
+			$blocks = self::listed( 'blocks', (string) $user, min( array_keys( $starts ) ) - 3600, max( array_keys( $starts ) ) + 7200 );
+			if ( null === $blocks ) continue;
+			foreach ( $blocks as $b ) {
 				if ( empty( $b['id'] ) || ! empty( $b['deleted'] ) ) continue;
 				if ( isset( $b['assignedUserId'] ) && '' !== (string) $b['assignedUserId'] && (string) $b['assignedUserId'] !== $user ) continue;
 				if ( ! isset( $starts[ (int) strtotime( (string) ( $b['startTime'] ?? '' ) ) ] ) ) continue;

@@ -37,6 +37,7 @@ class BFTD_Fields { public static function get($id, $g, $k, $f = array()) { retu
 class BFTD_Roles { public static function is_staff($u) { return false; } public static function can_manage() { return true; } }
 $GLOBALS['RECORDS'] = array();
 function wp_remote_request($url, $args) {
+  $GLOBALS['REQ'][] = array($args['method'], parse_url($url, PHP_URL_PATH));
   $recs = array();
   foreach ($GLOBALS['RECORDS'] as $id => $p) $recs[] = array('id' => $id, 'properties' => $p);
   return array('code' => 200, 'body' => json_encode(array('total' => count($recs), 'records' => $recs)));
@@ -128,6 +129,32 @@ $ups = array_map(function ($u) { return $u['crm_id']; }, $GLOBALS['UPSERTS']);
 check(in_array('R10', $ups, true), 'the hourly sync brings a new current or pending student in, with nobody asking');
 check(!in_array('R11', $ups, true), 'but not one named like a student here who is not linked yet: that one is linked by hand, so nobody is here twice');
 unset($GLOBALS['NAMES']);
+
+/* ---- the students read once an hour, not twice ---- */
+$searches = function () { return count(array_filter($GLOBALS['REQ'], function ($r) { return 'POST' === $r[0] && '/records/search' === substr($r[1], -15); })); };
+$GLOBALS['REQ'] = array();
+BFTD_GHL::hourly();
+check(1 === $searches(), 'the hourly run reads GoHighLevel\'s students once, fresh, for both the sync and the bring-in, got ' . $searches());
+$GLOBALS['REQ'] = array();
+BFTD_GHL::students(true);
+check(1 === $searches(), 'and after the run a fresh read asks GoHighLevel again: nothing is kept past the hour\'s run');
+// A field changed here and not yet sent: the sync sends it, so the bring-in reads the students again, as it always did.
+$GLOBALS['META'][11][BFTD_GHL::SHADOW_KEY]['phone'] = array('ghl' => '', 'here' => '');
+$GLOBALS['F'][11]['phone'] = '5550001112';
+$GLOBALS['REQ'] = array();
+BFTD_GHL::hourly();
+$puts = array_filter($GLOBALS['REQ'], function ($r) { return 'PUT' === $r[0]; });
+check(1 === count($puts) && 2 === $searches(), 'a change the sync sends to a student record makes the bring-in read the students again, as a fresh read would see it');
+
+/* ---- written only when something changed (F5) ---- */
+$GLOBALS['META'][11][BFTD_GHL::PEOPLE_KEY]['when'] = 1;
+BFTD_GHL::hourly();
+check(1 === $GLOBALS['META'][11][BFTD_GHL::PEOPLE_KEY]['when'], 'who GoHighLevel links a student to is not written again when only the time would change');
+$GLOBALS['META'][11][BFTD_GHL::PEOPLE_KEY]['contacts'] = array(array('id' => 'OLD'));
+BFTD_GHL::hourly();
+check(1 !== $GLOBALS['META'][11][BFTD_GHL::PEOPLE_KEY]['when'] && array() === $GLOBALS['META'][11][BFTD_GHL::PEOPLE_KEY]['contacts'], 'and is written when it differs');
+check(BFTD_GHL::checked_at(11) > 0 && 0 === BFTD_GHL::checked_at(12) && 0 === BFTD_GHL::checked_at(999), 'a full sync keeps once which students it checked, and when; one GoHighLevel no longer has is not among them');
+check(!empty($GLOBALS['META'][11][BFTD_CRM::SYNCED_KEY]), 'a single student\'s sync still keeps its time on the student');
 
 /* ---- the hourly run ---- */
 $GLOBALS['SCHED'] = array(BFTD_GHL::OLD_CRON => 123);

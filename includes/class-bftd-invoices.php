@@ -355,10 +355,13 @@ class BFTD_Invoices {
 	 */
 	public static function check_paid() {
 		if ( ! class_exists( 'BFTD_GHL' ) || ! BFTD_GHL::configured() ) return 0;
-		$n = 0;
+		$n    = 0;
+		$seen = array();   // GoHighLevel invoice id => its answer, so one is asked about once a run
 		foreach ( self::all() as $inv ) {
 			if ( 'sent' !== $inv['status'] || '' === (string) $inv['ghl_id'] ) continue;
-			list( $code, $data, $err ) = BFTD_GHL::request( 'GET', '/invoices/' . rawurlencode( $inv['ghl_id'] ), array( 'altId' => BFTD_GHL::location(), 'altType' => 'location' ), null, '2021-07-28' );
+			$gid = (string) $inv['ghl_id'];
+			if ( ! isset( $seen[ $gid ] ) ) $seen[ $gid ] = BFTD_GHL::request( 'GET', '/invoices/' . rawurlencode( $gid ), array( 'altId' => BFTD_GHL::location(), 'altType' => 'location' ), null, '2021-07-28' );
+			list( $code, $data, $err ) = $seen[ $gid ];
 			if ( '' !== $err ) continue;
 			$st = (string) ( $data['status'] ?? ( $data['invoice']['status'] ?? '' ) );
 			if ( 'paid' === $st ) { self::mark_paid( $inv['id'] ); $n++; }

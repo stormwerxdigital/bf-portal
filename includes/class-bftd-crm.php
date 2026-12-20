@@ -405,7 +405,11 @@ class BFTD_CRM {
 	}
 
 	public static function last_synced( $student_id ) {
-		return (int) get_post_meta( (int) $student_id, self::SYNCED_KEY, true );
+		$ts = (int) get_post_meta( (int) $student_id, self::SYNCED_KEY, true );
+		// The hourly sync keeps the time it checked its students in one
+		// option rather than on each student (BFTD_GHL::mark_checked).
+		if ( class_exists( 'BFTD_GHL' ) && method_exists( 'BFTD_GHL', 'checked_at' ) ) $ts = max( $ts, BFTD_GHL::checked_at( $student_id ) );
+		return $ts;
 	}
 
 	public static function last_synced_label( $student_id ) {

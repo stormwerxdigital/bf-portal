@@ -179,7 +179,8 @@ check(in_array('diagnostic_assessment', $row['kept'], true) && !isset($GLOBALS['
 $p = puts_for('R1');
 check(1 === count($p) && array('phone' => '+15550001') === $p[0][1]['properties'], 'a field GoHighLevel has blank is filled from here, and nothing else is sent');
 check(array('phone') === $row['sent'], 'and the log says what was sent');
-check(!empty($GLOBALS['META'][11]['_bftd_crm_synced']), 'and the student\'s Last checked is set (it said never)');
+// A full sync keeps the time it checked its students in one option, not on each student (BFTD_GHL::mark_checked).
+check(BFTD_GHL::checked_at(11) > 0 && empty($GLOBALS['META'][11]['_bftd_crm_synced']), 'and the student\'s Last checked is set (it said never), kept once for the whole sync');
 check(false !== strpos(implode(' ', $GLOBALS['AUDIT']), 'Sent to GoHighLevel: Phone.'), 'and the history');
 
 /* ---- after that, the side that changed is copied to the other ---- */

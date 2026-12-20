@@ -53,6 +53,9 @@ class BFTD_Bookings {
   public static function prefs($s) { return array('notify' => $GLOBALS['INPLAY'][$s] ? 7 : 0); }
   public static function sync_student($s) { $GLOBALS['SYNCED'][] = (int) $s; return array('error' => $GLOBALS['SYNC_ERR'][$s] ?? ''); }
   public static function tidy_student($s) { $GLOBALS['TIDIED'][] = (int) $s; return array('adopted' => 0, 'removed' => 1, 'unblocked' => 2); }
+  // The shared reads of a batch (BFTD_Bookings::begin_batch), counted so the test can see each run opens and closes one.
+  public static function begin_batch() { $GLOBALS['BATCH'][] = 'begin'; }
+  public static function end_batch() { $GLOBALS['BATCH'][] = 'end'; }
 }
 class BFTD_GHL { const CRON = 'bftd_ghl_hourly'; public static function configured() { return true; } }
 require BFTD_PATH . 'includes/class-bftd-send-window.php';

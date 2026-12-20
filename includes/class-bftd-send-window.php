@@ -195,13 +195,19 @@ class BFTD_Send_Window {
 		if ( function_exists( 'set_time_limit' ) ) @set_time_limit( 600 );
 		$p    = self::pending();
 		$sent = array();
-		foreach ( $sids as $sid ) {
-			$sid   = (int) $sid;
-			$state = BFTD_Bookings::sync_student( $sid );
-			if ( '' !== $state['error'] && 0 === strpos( $state['error'], 'GoHighLevel did not take' ) ) self::$failed++;
-			update_post_meta( $sid, self::SENT_KEY, self::inputs( $sid ) );
-			unset( $p[ $sid ] );
-			$sent[] = (string) get_post_field( 'post_title', $sid ) . ( '' !== $state['error'] ? ' (' . $state['error'] . ')' : '' );
+		// The students' calendars are read once for the whole send (BFTD_Bookings::begin_batch).
+		BFTD_Bookings::begin_batch();
+		try {
+			foreach ( $sids as $sid ) {
+				$sid   = (int) $sid;
+				$state = BFTD_Bookings::sync_student( $sid );
+				if ( '' !== $state['error'] && 0 === strpos( $state['error'], 'GoHighLevel did not take' ) ) self::$failed++;
+				update_post_meta( $sid, self::SENT_KEY, self::inputs( $sid ) );
+				unset( $p[ $sid ] );
+				$sent[] = (string) get_post_field( 'post_title', $sid ) . ( '' !== $state['error'] ? ' (' . $state['error'] . ')' : '' );
+			}
+		} finally {
+			BFTD_Bookings::end_batch();
 		}
 		self::save_pending( $p );
 		delete_transient( self::LOCK );
@@ -261,20 +267,27 @@ class BFTD_Send_Window {
 		if ( ! BFTD_GHL::configured() ) return;
 		// Out of hours only the tidy runs, which tells nobody (1.226.2).
 		if ( ! self::in_hours( $now ) ) { self::tidy_all(); return; }
-		self::run_queue( $now );
-		$pending = self::pending();
-		$ids = get_posts( array(
-			'post_type'      => BFTD_CPT::STUDENT,
-			'post_status'    => 'publish',
-			'posts_per_page' => -1,
-			'fields'         => 'ids',
-			'no_found_rows'  => true,
-			'meta_query'     => array( array( 'key' => BFTD_Schedule::RULES_KEY, 'compare' => 'EXISTS' ) ),
-		) );
-		foreach ( $ids as $sid ) {
-			if ( isset( $pending[ $sid ] ) || ! self::in_play( $sid ) ) continue;
-			if ( self::inputs( $sid ) !== (string) get_post_meta( $sid, self::SENT_KEY, true ) ) { self::note_change( $sid ); continue; }
-			BFTD_Bookings::sync_student( $sid );
+		// One batch for the queue and the rest, so a calendar read for one
+		// student answers every other student of that tutor this hour.
+		BFTD_Bookings::begin_batch();
+		try {
+			self::run_queue( $now );
+			$pending = self::pending();
+			$ids = get_posts( array(
+				'post_type'      => BFTD_CPT::STUDENT,
+				'post_status'    => 'publish',
+				'posts_per_page' => -1,
+				'fields'         => 'ids',
+				'no_found_rows'  => true,
+				'meta_query'     => array( array( 'key' => BFTD_Schedule::RULES_KEY, 'compare' => 'EXISTS' ) ),
+			) );
+			foreach ( $ids as $sid ) {
+				if ( isset( $pending[ $sid ] ) || ! self::in_play( $sid ) ) continue;
+				if ( self::inputs( $sid ) !== (string) get_post_meta( $sid, self::SENT_KEY, true ) ) { self::note_change( $sid ); continue; }
+				BFTD_Bookings::sync_student( $sid );
+			}
+		} finally {
+			BFTD_Bookings::end_batch();
 		}
 	}
 
@@ -294,12 +307,17 @@ class BFTD_Send_Window {
 			'no_found_rows'  => true,
 			'meta_query'     => array( array( 'key' => BFTD_Bookings::MAP_KEY, 'compare' => 'EXISTS' ) ),
 		) );
-		foreach ( $ids as $sid ) {
-			if ( isset( $pending[ $sid ] ) ) continue;
-			if ( self::inputs( $sid ) !== (string) get_post_meta( $sid, self::SENT_KEY, true ) ) continue;
-			$r = BFTD_Bookings::tidy_student( $sid );
-			$sum['students']++;
-			foreach ( array( 'adopted', 'removed', 'unblocked' ) as $k ) $sum[ $k ] += (int) $r[ $k ];
+		BFTD_Bookings::begin_batch();
+		try {
+			foreach ( $ids as $sid ) {
+				if ( isset( $pending[ $sid ] ) ) continue;
+				if ( self::inputs( $sid ) !== (string) get_post_meta( $sid, self::SENT_KEY, true ) ) continue;
+				$r = BFTD_Bookings::tidy_student( $sid );
+				$sum['students']++;
+				foreach ( array( 'adopted', 'removed', 'unblocked' ) as $k ) $sum[ $k ] += (int) $r[ $k ];
+			}
+		} finally {
+			BFTD_Bookings::end_batch();
 		}
 		return $sum;
 	}
