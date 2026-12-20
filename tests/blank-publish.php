@@ -12,12 +12,23 @@ $GLOBALS['META'] = array(); $GLOBALS['UPDATES'] = array(); $GLOBALS['HOOKS'] = a
 function get_post_meta($id, $k, $s = false) { return $GLOBALS['META'][$id][$k] ?? ''; }
 function wp_update_post($a) { $GLOBALS['UPDATES'][] = $a; return $a['ID']; }
 function wp_is_post_revision($id) { return false; }
+if (!function_exists('wp_unslash')) { function wp_unslash($v) { return $v; } }
 function add_action($h, $f, $p = 10, $n = 1) { $GLOBALS['HOOKS'][] = array('add', $h, is_array($f) ? implode('::', $f) : $f, $p); return true; }
 function remove_action($h, $f, $p = 10) { $GLOBALS['HOOKS'][] = array('remove', $h, is_array($f) ? implode('::', $f) : $f, $p); return true; }
 if (!function_exists('set_transient')) { function set_transient($k, $v, $t = 0) { $GLOBALS['TRANS'][$k] = $v; return true; } }
 if (!function_exists('get_current_user_id')) { function get_current_user_id() { return 1; } }
 class BFTD_CPT { const SESSION = 'bftd_session'; const ASSESSMENT = 'bftd_assessment'; const PROGRESS = 'bftd_progress'; }
 class BFTD_Settings { public static function standing_text($k = null) { return ''; } }
+class BFTD_MetaBoxes {
+  public static $calls = array(); public static $hold = '';
+  public static function claim_session($id) { self::$calls[] = 'claim'; }
+  public static function __callStatic($n, $a) { self::$calls[] = $n; return $n === self::$hold; }
+  public static function hold_duplicate_draft($i, $p) { return self::__callStatic(__FUNCTION__, $p); }
+  public static function hold_unexplained($i, $p) { return self::__callStatic(__FUNCTION__, $p); }
+  public static function hold_pending($i, $p) { return self::__callStatic(__FUNCTION__, $p); }
+  public static function hold_unclaimed($i, $p) { return self::__callStatic(__FUNCTION__, $p); }
+}
+class BFTD_Session_Appt { public static function hold_unlinked($i, $p) { BFTD_MetaBoxes::$calls[] = 'hold_unlinked'; return 'hold_unlinked' === BFTD_MetaBoxes::$hold; } }
 class BFTD_Activities { public static function for_session($id) { return $GLOBALS['ACTS'][$id] ?? array(); } }
 require_once BFTD_PATH . 'includes/class-bftd-fields.php';
 require_once BFTD_PATH . 'includes/class-bftd-schema.php';
@@ -62,7 +73,22 @@ check(array() === $GLOBALS['UPDATES'], 'with nothing written');
 
 echo "\nEvery way of publishing:\n";
 $GLOBALS['HOOKS'] = array(); BFTD_Blank::init();
-check(array(array('add', 'save_post', 'BFTD_Blank::on_save', 40)) === $GLOBALS['HOOKS'], 'on every save, quick edit and bulk edit included, after the editor has saved the fields');
+check(in_array(array('add', 'save_post', 'BFTD_Blank::on_save', 40), $GLOBALS['HOOKS'], true), 'on save, after the editor has saved the fields');
+$GLOBALS['ACTS'][40] = array(array('key' => 'a1')); $sess = $post(40, 'bftd_session');
+$run = function ($id, $p, $post = array(), $req = array()) { $_POST = $post; $_REQUEST = $req; $GLOBALS['UPDATES'] = array(); BFTD_MetaBoxes::$calls = array(); BFTD_Blank::on_save($id, $p); return $GLOBALS['UPDATES']; };
+$run(40, $sess, array('action' => 'inline-save'));
+check(array('claim', 'hold_duplicate_draft', 'hold_unexplained', 'hold_pending', 'hold_unclaimed', 'hold_unlinked') === BFTD_MetaBoxes::$calls, 'quick edit runs a session\'s own checks, tutor named first (1.234.1)');
+BFTD_MetaBoxes::$hold = 'hold_unclaimed';
+$run(40, $sess, array(), array('bulk_edit' => 'Update'));
+check(array('claim', 'hold_duplicate_draft', 'hold_unexplained', 'hold_pending', 'hold_unclaimed') === BFTD_MetaBoxes::$calls, 'and so does bulk edit, stopping at the first that holds');
+BFTD_MetaBoxes::$hold = '';
+$run(40, $sess, array('action' => 'editpost', 'bftd_nonce' => 'n'));
+check(array() === BFTD_MetaBoxes::$calls, 'the editor ran them already, so they are not run twice');
+check(array() === $run(1, $post(1, 'bftd_session'), array()) && array() === BFTD_MetaBoxes::$calls, 'a save the portal makes by itself, of a session already published, unpublishes nothing');
+BFTD_Blank::note_going_live('publish', 'draft', $post(1, 'bftd_session'));
+check(array(array('ID' => 1, 'post_status' => 'draft')) === $run(1, $post(1, 'bftd_session'), array()), 'while anything being published is judged, however it is published');
+$run(20, $post(20, 'bftd_assessment'), array('action' => 'inline-save'));
+check(array() === BFTD_MetaBoxes::$calls && array(array('ID' => 20, 'post_status' => 'draft')) === $GLOBALS['UPDATES'], 'a diagnostic gets the blank check only');
 check(false !== strpos(file_get_contents(BFTD_PATH . 'includes/class-bftd-sessions.php'), "BFTD_Blank::hold( \$sid, \$as_published )"), 'and Publish on the sessions screen checks first');
 check(false !== strpos(file_get_contents(BFTD_PATH . 'includes/class-bftd-metaboxes.php'), "'blank' === \$what"), 'the edit screen says why');
 check(false !== strpos(file_get_contents(BFTD_PATH . 'bf-tutoring-dashboard.php'), "'blank'") && false !== strpos(file_get_contents(BFTD_PATH . 'bf-tutoring-dashboard.php'), 'BFTD_Blank::init();'), 'and it is loaded');

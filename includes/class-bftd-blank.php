@@ -14,19 +14,61 @@ defined( 'ABSPATH' ) || exit;
  * so it is never blank.
  *
  * Held as a draft, the way the other publish checks hold a session, and on
- * every save: the editor, Publish on the sessions screen, quick edit, bulk
- * edit and anything else that publishes. Priority 40 is after the editor
- * has saved the fields (10), so what was just typed is what is judged.
+ * every save a person makes: the editor, Publish on the sessions screen,
+ * quick edit and bulk edit. Priority 40 is after the editor has saved the
+ * fields (10), so what was just typed is what is judged.
+ *
+ * Quick edit and bulk edit never run the editor's save, so a session's own
+ * checks (a tutor named, an appointment, who cancelled and why, not pending,
+ * not a second draft for the day) are run here for them too (1.234.1).
+ *
+ * Only a person's save is judged: something being published, or a save from
+ * the editor, quick edit or bulk edit. A save the portal makes by itself,
+ * such as a title kept in step, never unpublishes a session a family can see.
  */
 class BFTD_Blank {
 
+	/** Records going live on this request, by id. */
+	private static $going_live = array();
+
 	public static function init() {
+		add_action( 'transition_post_status', array( __CLASS__, 'note_going_live' ), 5, 3 );
 		add_action( 'save_post', array( __CLASS__, 'on_save' ), 40, 2 );
+	}
+
+	public static function note_going_live( $new_status, $old_status, $post ) {
+		if ( 'publish' === $new_status && 'publish' !== $old_status && $post ) self::$going_live[ (int) $post->ID ] = true;
+	}
+
+	/** Is this a save a person made, rather than one the portal made by itself? */
+	public static function by_a_person( $post_id ) {
+		if ( isset( self::$going_live[ (int) $post_id ] ) ) return true;
+		$action = isset( $_POST['action'] ) ? sanitize_key( wp_unslash( $_POST['action'] ) ) : '';
+		return in_array( $action, array( 'editpost', 'inline-save' ), true ) || ! empty( $_REQUEST['bulk_edit'] );
 	}
 
 	public static function on_save( $post_id, $post ) {
 		if ( wp_is_post_revision( $post_id ) || ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) ) return;
+		if ( ! $post || 'publish' !== $post->post_status || ! self::by_a_person( $post_id ) ) return;
+		// The editor ran the session's own checks already; nothing else did.
+		if ( BFTD_CPT::SESSION === $post->post_type && empty( $_POST['bftd_nonce'] ) && self::session_checks( $post_id, $post ) ) return;
 		self::hold( $post_id, $post );
+	}
+
+	/**
+	 * A session's own publish checks, as the editor and the sessions screen
+	 * run them, for a save that went round both. True if one held it.
+	 */
+	public static function session_checks( $post_id, $post ) {
+		remove_action( 'save_post', array( __CLASS__, 'on_save' ), 40 );
+		BFTD_MetaBoxes::claim_session( $post_id );
+		$held = BFTD_MetaBoxes::hold_duplicate_draft( $post_id, $post )
+			|| BFTD_MetaBoxes::hold_unexplained( $post_id, $post )
+			|| BFTD_MetaBoxes::hold_pending( $post_id, $post )
+			|| BFTD_MetaBoxes::hold_unclaimed( $post_id, $post )
+			|| ( class_exists( 'BFTD_Session_Appt' ) && BFTD_Session_Appt::hold_unlinked( $post_id, $post ) );
+		add_action( 'save_post', array( __CLASS__, 'on_save' ), 40, 2 );
+		return $held;
 	}
 
 	/** Kept as a draft if blank, with the reason left for the edit screen. True if held. */
