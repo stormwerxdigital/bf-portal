@@ -339,8 +339,14 @@ class BFTD_Dashboard {
 	 */
 	public static function staff_chooser( $user_id, $error = '' ) {
 		$visible = BFTD_Access::visible_student_ids( $user_id );
-		$count   = 0;
-		foreach ( $visible as $sid ) $count += count( BFTD_CPT::client_ids( $sid ) );
+		// Only whether anybody has a family attached is used, so stop at the
+		// first student who does and load students in a batch as we go.
+		$count = 0;
+		if ( method_exists( 'BFTD_CPT', 'prime' ) ) BFTD_CPT::prime( $visible );
+		foreach ( $visible as $sid ) {
+			$count += count( BFTD_CPT::client_ids( $sid ) );
+			if ( $count ) break;
+		}
 
 		ob_start();
 		$logo = BFTD_Brand::logo_url();
@@ -399,7 +405,9 @@ class BFTD_Dashboard {
 		if ( empty( $p['show_messages'] ) )  unset( $screens['messages'] );
 
 		$logo = BFTD_Brand::logo_url();
-		$unread = BFTD_Threads::unread_count_for_user( $student_id );
+		// The dot only shows on the Messages tab, so a portal with that tab
+		// switched off has no reason to walk the threads on every page.
+		$unread = isset( $screens['messages'] ) ? BFTD_Threads::unread_count_for_user( $student_id ) : 0;
 		?>
 		<div class="bf-bar">
 			<?php if ( $logo ) : ?>

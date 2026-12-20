@@ -145,11 +145,23 @@ class BFTD_Admin {
 		return BFTD_Access::visible_student_ids( get_current_user_id() );
 	}
 
+	/**
+	 * The menu badge, Today and the Dashboard widget all ask this in one page
+	 * view. The total is kept for the rest of the request, keyed by user, and
+	 * thrown away as soon as BFTD_Threads drops its own memos (a message was
+	 * posted, edited, withdrawn or marked read), so a page that posts and
+	 * then draws never shows the old number.
+	 */
+	private static $waiting_memo = array(); // user_id => array( generation, total )
+
 	public static function waiting_count() {
-		$n = 0;
-		foreach ( self::my_student_ids() as $sid ) {
-			$n += BFTD_Threads::staff_unread_count( $sid );
+		$uid = get_current_user_id();
+		$gen = BFTD_Threads::generation();
+		if ( isset( self::$waiting_memo[ $uid ] ) && self::$waiting_memo[ $uid ][0] === $gen ) {
+			return self::$waiting_memo[ $uid ][1];
 		}
+		$n = (int) array_sum( BFTD_Threads::staff_unread_counts( self::my_student_ids() ) );
+		self::$waiting_memo[ $uid ] = array( BFTD_Threads::generation(), $n );
 		return $n;
 	}
 
@@ -162,9 +174,23 @@ class BFTD_Admin {
 		$students = self::my_student_ids();
 		$waiting  = array();
 
+		// One batch for every student's threads, last messages and counts,
+		// shared with the menu badge drawn earlier in the same request. The
+		// counts go first because they load every last author in one query,
+		// which the staff checks below then read from cache.
+		$counts  = BFTD_Threads::staff_unread_counts( $students );
+		$threads = BFTD_Threads::threads_for_students( $students );
+		$ids     = array();
+		foreach ( $threads as $list ) {
+			foreach ( $list as $t ) $ids[] = (int) $t->comment_ID;
+		}
+		$lasts = BFTD_Threads::last_messages( $ids );
+
 		foreach ( $students as $sid ) {
-			foreach ( BFTD_Threads::threads_for_student( $sid, array( 'number' => 50 ) ) as $t ) {
-				$last = BFTD_Threads::last_message( $t->comment_ID );
+			// The fifty newest threads per student, as before.
+			$list = isset( $threads[ (int) $sid ] ) ? array_slice( $threads[ (int) $sid ], 0, 50 ) : array();
+			foreach ( $list as $t ) {
+				$last = isset( $lasts[ (int) $t->comment_ID ] ) ? $lasts[ (int) $t->comment_ID ] : null;
 				if ( ! $last || ! $last->user_id || BFTD_Roles::is_staff( $last->user_id ) ) continue;
 				$waiting[] = array( 'student' => $sid, 'thread' => $t, 'last' => $last );
 			}
@@ -172,6 +198,13 @@ class BFTD_Admin {
 		usort( $waiting, function ( $a, $b ) {
 			return strcmp( $b['last']->comment_date_gmt, $a['last']->comment_date_gmt );
 		} );
+
+		// One lookup each for every row's reports, lesson totals and titles,
+		// so the table below costs the same for ten students as for two hundred.
+		if ( method_exists( 'BFTD_CPT', 'prime' ) ) BFTD_CPT::prime( $students );
+		$dx_for   = BFTD_CPT::reports_for( $students, BFTD_CPT::ASSESSMENT );
+		$pr_for   = BFTD_CPT::reports_for( $students, BFTD_CPT::PROGRESS );
+		$sess_for = BFTD_CPT::sessions_for_reports( array_values( array_filter( $pr_for ) ), true );
 		?>
 		<div class="wrap bftd-wrap">
 			<h1>Today</h1>
@@ -204,10 +237,10 @@ class BFTD_Admin {
 						<?php if ( ! $students ) : ?>
 							<tr><td colspan="5">No students assigned to you yet.</td></tr>
 						<?php else : foreach ( $students as $sid ) :
-							$dx   = BFTD_CPT::report_for( $sid, BFTD_CPT::ASSESSMENT );
-							$pr   = BFTD_CPT::report_for( $sid, BFTD_CPT::PROGRESS );
-							$sess = $pr ? count( BFTD_CPT::sessions_for( $pr, true ) ) : 0;
-							$w    = BFTD_Threads::staff_unread_count( $sid ); ?>
+							$dx   = $dx_for[ (int) $sid ];
+							$pr   = $pr_for[ (int) $sid ];
+							$sess = $pr ? count( $sess_for[ $pr ] ) : 0;
+							$w    = isset( $counts[ (int) $sid ] ) ? $counts[ (int) $sid ] : 0; ?>
 							<tr>
 								<td><a class="row-title" href="<?php echo esc_url( admin_url( 'admin.php?page=' . self::HUB_SLUG . '&student=' . (int) $sid ) ); ?>"><?php echo esc_html( get_the_title( $sid ) ); ?></a></td>
 								<td><?php echo (int) $sess; ?></td>
@@ -368,10 +401,32 @@ class BFTD_Admin {
 		$students = $student_id ? array( $student_id ) : self::my_student_ids();
 		$threads  = array();
 
+		// Threads and last messages for every viewable student in one batch,
+		// in place of a records query, a threads query and a replies query
+		// per thread for each student.
+		$viewable = array();
 		foreach ( $students as $sid ) {
-			if ( ! BFTD_Access::can_staff_view( $sid ) ) continue;
-			foreach ( BFTD_Threads::threads_for_student( $sid, array( 'number' => 200 ) ) as $t ) {
-				$last = BFTD_Threads::last_message( $t->comment_ID );
+			if ( BFTD_Access::can_staff_view( $sid ) ) $viewable[] = $sid;
+		}
+		$by  = $viewable ? BFTD_Threads::threads_for_students( $viewable ) : array();
+		$ids = array();
+		foreach ( $by as $list ) {
+			foreach ( $list as $t ) $ids[] = (int) $t->comment_ID;
+		}
+		$lasts = $ids ? BFTD_Threads::last_messages( $ids ) : array();
+		// Load every last author at once, so the staff checks below do not
+		// load them one at a time.
+		$authors = array();
+		foreach ( $lasts as $last ) {
+			if ( $last && $last->user_id ) $authors[ (int) $last->user_id ] = (int) $last->user_id;
+		}
+		if ( $authors ) cache_users( array_values( $authors ) );
+
+		foreach ( $viewable as $sid ) {
+			// The two hundred newest threads per student, as before.
+			$list = isset( $by[ (int) $sid ] ) ? array_slice( $by[ (int) $sid ], 0, 200 ) : array();
+			foreach ( $list as $t ) {
+				$last = isset( $lasts[ (int) $t->comment_ID ] ) ? $lasts[ (int) $t->comment_ID ] : null;
 				if ( ! $last ) continue;
 				$from_family = $last->user_id && ! BFTD_Roles::is_staff( $last->user_id );
 				if ( 'waiting' === $filter && ! $from_family ) continue;

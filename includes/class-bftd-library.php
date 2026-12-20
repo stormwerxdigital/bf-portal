@@ -326,6 +326,9 @@ class BFTD_Library {
 			'order'          => 'ASC',
 			'no_found_rows'  => true,
 		) );
+		// One query for the posts and one for their meta, so the loop below
+		// reads from cache instead of asking twice per record.
+		if ( method_exists( 'BFTD_CPT', 'prime' ) ) BFTD_CPT::prime( $ids );
 		$out = array();
 		foreach ( $ids as $id ) {
 			$n = (int) get_post_meta( $id, $number_key, true );

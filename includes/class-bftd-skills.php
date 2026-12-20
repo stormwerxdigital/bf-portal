@@ -586,8 +586,14 @@ class BFTD_Skills {
 	}
 
 	/** Every skill on the list screen, for its search and suggestions. */
+	private static $list_index = null;
+
+	// Built once a request: the filter and the search suggestions both want it.
 	public static function list_index() {
-		return BFTD_Library::index( self::POST_TYPE, self::NUMBER_KEY, array( __CLASS__, 'track_of' ) );
+		if ( null === self::$list_index ) {
+			self::$list_index = BFTD_Library::index( self::POST_TYPE, self::NUMBER_KEY, array( __CLASS__, 'track_of' ) );
+		}
+		return self::$list_index;
 	}
 
 	public static function admin_list_filter( $query ) {
@@ -604,7 +610,10 @@ class BFTD_Skills {
 		if ( $g ) $want[] = $g;
 		if ( $t ) $want[] = $t;
 
-		BFTD_Library::list_search( $query, self::list_index() );
+		// The index is only worth building when there is a term to search it for.
+		if ( '' !== trim( (string) $query->get( 's' ) ) ) {
+			BFTD_Library::list_search( $query, self::list_index() );
+		}
 
 		// Both filters at once narrows to the intersection, which is what
 		// picking two things from two lists means to the person doing it.
@@ -760,6 +769,9 @@ class BFTD_Skills {
 			'orderby'        => 'title',
 			'order'          => 'ASC',
 		) );
+		// One query for the posts and one for their meta, so the loop below
+		// reads from cache instead of asking twice per record.
+		if ( method_exists( 'BFTD_CPT', 'prime' ) ) BFTD_CPT::prime( $ids );
 
 		/*
 		 * Track, then number inside the track, then group, then name.
@@ -822,7 +834,7 @@ class BFTD_Skills {
 		return $out;
 	}
 
-	public static function flush() { self::$cache = null; }
+	public static function flush() { self::$cache = null; self::$list_index = null; }
 
 	public static function label( $id ) {
 		$all = self::all();

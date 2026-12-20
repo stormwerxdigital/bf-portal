@@ -1847,10 +1847,21 @@ class BFTD_Settings {
 					'role__in' => array( BFTD_Roles::TUTOR_ROLE, BFTD_Roles::MANAGER_ROLE, BFTD_Roles::SENIOR_ROLE, 'administrator' ),
 					'orderby'  => 'display_name',
 				) );
+				// Each person's students first, then one batch of waiting
+				// counts for all of them together, because the same student
+				// is often on several people's lists and each count used to
+				// walk that student's threads again.
+				$team_students = array();
+				$all_students  = array();
+				foreach ( $team as $u ) {
+					$team_students[ $u->ID ] = BFTD_Roles::can_manage( $u->ID ) ? array() : BFTD_Access::visible_student_ids( $u->ID );
+					$all_students = array_merge( $all_students, $team_students[ $u->ID ] );
+				}
+				$team_waiting = $all_students ? BFTD_Threads::staff_unread_counts( $all_students ) : array();
 				foreach ( $team as $u ) :
-					$mine    = BFTD_Roles::can_manage( $u->ID ) ? array() : BFTD_Access::visible_student_ids( $u->ID );
+					$mine    = $team_students[ $u->ID ];
 					$waiting = 0;
-					foreach ( $mine as $sid ) $waiting += BFTD_Threads::staff_unread_count( $sid );
+					foreach ( $mine as $sid ) $waiting += isset( $team_waiting[ (int) $sid ] ) ? $team_waiting[ (int) $sid ] : 0;
 					$last = (int) get_user_meta( $u->ID, BFTD_Access_Log::LAST_LOGIN, true );
 					?>
 					<tr>

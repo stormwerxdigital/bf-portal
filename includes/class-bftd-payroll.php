@@ -35,6 +35,12 @@ class BFTD_Payroll {
 	public static function init() {
 		add_action( 'init', array( __CLASS__, 'register' ) );
 		add_action( 'init', array( __CLASS__, 'migrate_calendar' ), 20 );
+		// Stubs are remembered for the request, so forget them whenever one is
+		// written or removed, wherever that happens.
+		add_action( 'added_post_meta', array( __CLASS__, 'stub_meta_changed' ), 10, 3 );
+		add_action( 'updated_post_meta', array( __CLASS__, 'stub_meta_changed' ), 10, 3 );
+		add_action( 'deleted_post_meta', array( __CLASS__, 'stub_meta_changed' ), 10, 3 );
+		add_action( 'deleted_post', array( __CLASS__, 'forget_stubs' ) );
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ), 23 );
 		foreach ( array( 'finalize', 'undo', 'adjust', 'training', 'sent', 'csv' ) as $a ) {
 			add_action( 'admin_post_bftd_payroll_' . $a, array( __CLASS__, 'handle_' . $a ) );
@@ -48,7 +54,15 @@ class BFTD_Payroll {
 	 * not count against the pay of the period that now has that key.
 	 */
 	public static function migrate_calendar() {
-		if ( get_option( 'bftd_pay_calendar' ) ) return;
+		if ( get_option( 'bftd_pay_calendar' ) ) {
+			// It used to be saved without autoload, which cost a query on every
+			// request. Fix the one existing row; once it is autoloaded this
+			// check is free.
+			if ( function_exists( 'wp_set_option_autoload' ) && ! isset( wp_load_alloptions()['bftd_pay_calendar'] ) ) {
+				wp_set_option_autoload( 'bftd_pay_calendar', true );
+			}
+			return;
+		}
 		foreach ( self::stubs() as $s ) {
 			if ( ! empty( $s['cal'] ) ) continue;
 			if ( ! preg_match( '/^(\d{4})-(\d{2})-([AB])$/', (string) $s['period'], $m ) ) continue;
@@ -63,8 +77,9 @@ class BFTD_Payroll {
 			$id = $s['id'];
 			unset( $s['id'] );
 			update_post_meta( $id, 'bftd_stub', $s );
+			self::forget_stubs();
 		}
-		update_option( 'bftd_pay_calendar', 2, false );
+		update_option( 'bftd_pay_calendar', 2, true );
 	}
 
 	/** How a stub names its period: as it was made, whatever the calendar says now. */
@@ -106,17 +121,44 @@ class BFTD_Payroll {
 
 	/** Every stub, oldest first. A small list: a few people, 24 times a year. */
 	public static function stubs( $tutor = 0 ) {
+		// Every screen asks several times, and each ask used to read every
+		// stub's meta again. The list of ids is still asked for each time (one
+		// cheap query), so a stub added or removed by any route shows up; the
+		// meta is only read and sorted again when that list has changed.
 		$ids = get_posts( array( 'post_type' => self::STUB, 'post_status' => 'publish', 'posts_per_page' => -1, 'fields' => 'ids' ) );
-		$out = array();
-		foreach ( $ids as $id ) {
-			$d = get_post_meta( $id, 'bftd_stub', true );
-			if ( ! is_array( $d ) || ( $tutor && (int) $d['tutor'] !== (int) $tutor ) ) continue;
-			$out[] = array_merge( $d, array( 'id' => (int) $id ) );
+		if ( null === self::$stubs || self::$stub_ids !== $ids ) {
+			// One query for the stubs and one for their meta, not one per stub.
+			if ( method_exists( 'BFTD_CPT', 'prime' ) ) BFTD_CPT::prime( $ids );
+			$all = array();
+			foreach ( $ids as $id ) {
+				$d = get_post_meta( $id, 'bftd_stub', true );
+				if ( ! is_array( $d ) ) continue;
+				$all[] = array_merge( $d, array( 'id' => (int) $id ) );
+			}
+			usort( $all, function ( $a, $b ) {
+				return strcmp( $a['pay_date'] . $a['run'], $b['pay_date'] . $b['run'] );
+			} );
+			self::$stubs    = $all;
+			self::$stub_ids = $ids;
 		}
-		usort( $out, function ( $a, $b ) {
-			return strcmp( $a['pay_date'] . $a['run'], $b['pay_date'] . $b['run'] );
-		} );
+		if ( ! $tutor ) return self::$stubs;
+		$out = array();
+		foreach ( self::$stubs as $s ) {
+			if ( (int) $s['tutor'] === (int) $tutor ) $out[] = $s;
+		}
 		return $out;
+	}
+
+	/** The stubs as last read this request, and the ids they were read for. */
+	private static $stubs = null;
+	private static $stub_ids = array();
+
+	public static function forget_stubs() {
+		self::$stubs = null;
+	}
+
+	public static function stub_meta_changed( $meta_id, $post_id, $key ) {
+		if ( 'bftd_stub' === $key ) self::$stubs = null;
 	}
 
 	/** Paid before the portal did payroll, for one year, in cents. */
@@ -243,6 +285,7 @@ class BFTD_Payroll {
 				'post_title' => $data['name'] . ' · ' . BFTD_Pay_Period::label( $period ) ), true );
 			if ( is_wp_error( $id ) || ! $id ) continue;
 			update_post_meta( $id, 'bftd_stub', $data );
+			self::forget_stubs();
 			foreach ( $p['ids'] as $entry ) {
 				update_post_meta( $entry, BFTD_Pay::key( 'state' ), BFTD_Pay::PAID );
 				update_post_meta( $entry, BFTD_Pay::key( 'stub' ), (int) $id );
@@ -291,6 +334,7 @@ class BFTD_Payroll {
 				delete_post_meta( $entry, BFTD_Pay::key( 'stub' ) );
 			}
 			wp_delete_post( $s['id'], true );
+			self::forget_stubs();
 			$n++;
 		}
 		if ( $n ) BFTD_Audit::log( 'payroll_undone', array( 'summary' => 'The last pay run was undone: ' . $n . ' pay stubs removed, their entries back to approved.' ) );

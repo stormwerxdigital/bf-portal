@@ -68,10 +68,50 @@ class BFTD_Timecards {
 		$viewer = $viewer ? (int) $viewer : get_current_user_id();
 		if ( ! BFTD_Pay::can_approve( $viewer ) ) return array( $viewer );
 
-		$all = array();
-		foreach ( get_users( array( 'fields' => array( 'ID' ) ) ) as $u ) {
-			if ( BFTD_Pay_Profile::is_paid_staff( $u->ID ) ) $all[] = (int) $u->ID;
+		// Asked for twice on a Time Cards page and twice on Payroll, so work
+		// it out once per request, for this viewer.
+		static $memo = array();
+		if ( isset( $memo[ $viewer ] ) ) return $memo[ $viewer ];
+
+		// Only somebody paid can be a staff role or have one of the pay
+		// profile fields, so do not load every family on the site. Anybody
+		// with a pay field is kept even if their role is odd, so nobody
+		// is_paid_staff() would accept can drop out.
+		$ids = method_exists( 'BFTD_Roles', 'staff_roles' )
+			? get_users( array( 'role__in' => BFTD_Roles::staff_roles(), 'fields' => 'ID' ) )
+			: get_users( array( 'fields' => 'ID' ) );
+		// One indexed lookup on the key. Four EXISTS clauses joined by OR
+		// made WordPress join the user meta table to itself four times,
+		// which took seconds once there were a few hundred family accounts.
+		$by_meta = array();
+		global $wpdb;
+		if ( isset( $wpdb ) && is_object( $wpdb ) && method_exists( $wpdb, 'get_col' ) ) {
+			$keys    = array( BFTD_Pay::META_KIND, BFTD_Pay::META_SESSION, BFTD_Pay::META_DIAGNOSIS, BFTD_Pay::META_STARTED );
+			$holders = implode( ',', array_fill( 0, count( $keys ), '%s' ) );
+			$by_meta = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT user_id FROM {$wpdb->usermeta} WHERE meta_key IN ( $holders )", $keys ) );
+		} else {
+			$by_meta = get_users( array(
+				'fields'     => 'ID',
+				'meta_query' => array(
+					'relation' => 'OR',
+					array( 'key' => BFTD_Pay::META_KIND, 'compare' => 'EXISTS' ),
+					array( 'key' => BFTD_Pay::META_SESSION, 'compare' => 'EXISTS' ),
+					array( 'key' => BFTD_Pay::META_DIAGNOSIS, 'compare' => 'EXISTS' ),
+					array( 'key' => BFTD_Pay::META_STARTED, 'compare' => 'EXISTS' ),
+				),
+			) );
 		}
+		$ids = array_values( array_unique( array_map( 'intval', array_merge( $ids, $by_meta ) ) ) );
+
+		$all = array();
+		if ( $ids ) {
+			// The same default order as asking for every user, and the meta
+			// comes back with them so is_paid_staff() does not query per person.
+			foreach ( get_users( array( 'include' => $ids, 'fields' => 'all_with_meta' ) ) as $u ) {
+				if ( BFTD_Pay_Profile::is_paid_staff( $u->ID ) ) $all[] = (int) $u->ID;
+			}
+		}
+		$memo[ $viewer ] = $all;
 		return $all;
 	}
 
@@ -508,6 +548,14 @@ class BFTD_Timecards {
 		$who    = $sample ? null : get_userdata( $uid );
 		$name   = $sample ? $as['name'] : ( $who ? $who->display_name : 'Unknown' );
 		$t      = BFTD_Pay::totals( $rows );
+		// Every row names its source and student, so load them together
+		// rather than one query pair per row.
+		$prime = array();
+		foreach ( $rows as $r ) {
+			if ( ! empty( $r['source'] ) ) $prime[] = $r['source'];
+			if ( ! empty( $r['student'] ) ) $prime[] = $r['student'];
+		}
+		if ( method_exists( 'BFTD_CPT', 'prime' ) ) BFTD_CPT::prime( $prime );
 		$kind   = $sample ? $as['kind'] : BFTD_Pay::employment( $uid );
 		$url   = add_query_arg( array( 'page' => self::SLUG, 'period' => $a['period'], 'tutor' => $uid ), admin_url( 'admin.php' ) );
 		$back  = add_query_arg( array( 'page' => self::SLUG, 'period' => $a['period'] ) + ( $a['tutor'] ? array( 'tutor' => $a['tutor'] ) : array() ), admin_url( 'admin.php' ) );
@@ -596,7 +644,6 @@ class BFTD_Timecards {
 
 	private static function row( $r, $boss ) {
 		$flag  = BFTD_Pay::needs_a_decision( $r['kind'] );
-		$title = $r['source'] ? get_the_title( $r['source'] ) : '';
 		?>
 		<tr class="bftd-tc-row is-<?php echo esc_attr( $r['state'] ); ?><?php echo $flag ? ' is-flagged' : ''; ?>">
 			<?php if ( $boss ) : ?>

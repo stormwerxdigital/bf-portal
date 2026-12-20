@@ -207,6 +207,9 @@ class BFTD_Activities {
 			'orderby'        => 'title',
 			'order'          => 'ASC',
 		) );
+		// One query for the posts and one for their meta, so the loop below
+		// reads from cache instead of asking twice per record.
+		if ( method_exists( 'BFTD_CPT', 'prime' ) ) BFTD_CPT::prime( $ids );
 
 		$out = array();
 		foreach ( $ids as $id ) {
@@ -242,7 +245,7 @@ class BFTD_Activities {
 	}
 
 	/** Forget what was read, so a test or a save sees the library again. */
-	public static function flush() { self::$cache = null; }
+	public static function flush() { self::$cache = null; self::$list_index = null; self::$about_map = null; }
 
 	public static function get( $id ) {
 		$all = self::all();
@@ -324,9 +327,14 @@ class BFTD_Activities {
 	}
 
 	/** Every activity's description by id, for the session screen's script. */
+	private static $about_map = null;
+
+	// Built once a request: kses and wpautop for every activity is not cheap.
 	public static function about_map() {
+		if ( null !== self::$about_map ) return self::$about_map;
 		$out = array();
 		foreach ( array_keys( self::all() ) as $id ) $out[ (int) $id ] = self::about_html( $id );
+		self::$about_map = $out;
 		return $out;
 	}
 
@@ -679,8 +687,14 @@ class BFTD_Activities {
 	}
 
 	/** Every activity on the list screen, for its search and suggestions. */
+	private static $list_index = null;
+
+	// Built once a request: the filter and the search suggestions both want it.
 	public static function list_index() {
-		return BFTD_Library::index( self::POST_TYPE, self::NUMBER_KEY, array( __CLASS__, 'track_of' ) );
+		if ( null === self::$list_index ) {
+			self::$list_index = BFTD_Library::index( self::POST_TYPE, self::NUMBER_KEY, array( __CLASS__, 'track_of' ) );
+		}
+		return self::$list_index;
 	}
 
 	/**
@@ -732,7 +746,10 @@ class BFTD_Activities {
 		);
 		if ( $track ) $query->set( 'meta_query', array( $track ) );
 
-		BFTD_Library::list_search( $query, self::list_index() );
+		// The index is only worth building when there is a term to search it for.
+		if ( '' !== trim( (string) $query->get( 's' ) ) ) {
+			BFTD_Library::list_search( $query, self::list_index() );
+		}
 	}
 
 	/**

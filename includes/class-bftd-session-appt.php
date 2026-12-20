@@ -37,10 +37,26 @@ class BFTD_Session_Appt {
 
 	/** Session ids of the student by the appointment each is linked to: key => session id. */
 	public static function linked_keys( $student_id ) {
-		$report = BFTD_CPT::report_for( (int) $student_id, BFTD_CPT::PROGRESS );
-		if ( ! $report ) return array();
+		$student_id = (int) $student_id;
+		// Asked of every scheduled student on every Calendar load, so kept for
+		// the request beside the schedule's answers and emptied with them.
+		if ( method_exists( 'BFTD_Schedule', 'remember' ) ) {
+			return BFTD_Schedule::remember( 'linked_keys', $student_id, function () use ( $student_id ) {
+				return self::read_linked_keys( $student_id );
+			} );
+		}
+		return self::read_linked_keys( $student_id );
+	}
+
+	private static function read_linked_keys( $student_id ) {
+		if ( method_exists( 'BFTD_Attendance', 'all_session_ids' ) ) {
+			$ids = BFTD_Attendance::all_session_ids( $student_id );
+		} else {
+			$report = BFTD_CPT::report_for( $student_id, BFTD_CPT::PROGRESS );
+			$ids    = $report ? BFTD_CPT::sessions_for( $report, true ) : array();
+		}
 		$out = array();
-		foreach ( BFTD_CPT::sessions_for( $report, true ) as $sid ) {
+		foreach ( $ids as $sid ) {
 			$k = self::key_of( $sid );
 			if ( '' !== $k ) $out[ $k ] = (int) $sid;
 		}

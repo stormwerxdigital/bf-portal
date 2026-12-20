@@ -159,6 +159,10 @@ class BFTD_Ajax {
 		$visible = BFTD_Access::visible_student_ids( get_current_user_id() );
 		if ( ! $visible ) wp_send_json_success( array( 'results' => array() ) );
 
+		// The loops below read each visible student's meta and title, which an
+		// ids-only list has not loaded. Load them together rather than one by one.
+		if ( method_exists( 'BFTD_CPT', 'prime' ) ) BFTD_CPT::prime( $visible );
+
 		// Which family accounts are reachable at all, from the students this
 		// person can see. Built first so the search can only ever narrow it.
 		$allowed = array();
@@ -168,6 +172,7 @@ class BFTD_Ajax {
 			}
 		}
 		if ( ! $allowed ) wp_send_json_success( array( 'results' => array() ) );
+		if ( function_exists( 'cache_users' ) ) cache_users( array_keys( $allowed ) );
 
 		$matched = array_keys( $allowed );
 

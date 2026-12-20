@@ -35,6 +35,53 @@ class BFTD_Threads {
 		// Comment feeds (/comments/feed/, ?feed=comments-rss2, per-post feeds) run their own SQL and ignore
 		// comments_clauses, so family and staff messages on published records were readable by anyone (1.226.8).
 		add_filter( 'comment_feed_where', array( __CLASS__, 'hide_from_feeds' ) );
+
+		// The per-request memos below must not outlive a change to a message.
+		// A request can post or withdraw a message and then draw a count, so
+		// any insert, edit, status change or delete of one of ours drops them.
+		add_action( 'wp_insert_comment', array( __CLASS__, 'forget_comment' ) );
+		add_action( 'edit_comment', array( __CLASS__, 'forget_comment' ) );
+		add_action( 'wp_set_comment_status', array( __CLASS__, 'forget_comment' ) );
+		add_action( 'delete_comment', array( __CLASS__, 'forget_comment' ) );
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Per-request memos                                                   */
+	/* ------------------------------------------------------------------ */
+
+	/**
+	 * The menu badge, the Today screen and the Dashboard widget all ask the
+	 * same question in one page view, and each used to walk every student and
+	 * every thread again. These hold the answers for the rest of the request
+	 * only. Nothing is kept between requests, so there is nothing to go stale
+	 * beyond the page being drawn.
+	 */
+	private static $threads_memo = array(); // student_id => root threads, newest first
+	private static $last_memo    = array(); // thread_id => last approved message, or null
+	private static $staff_memo   = array(); // student_id => threads waiting on staff
+	private static $generation   = 0;
+
+	/** Drop every memo. Callers that keep their own totals compare generation(). */
+	public static function forget() {
+		self::$threads_memo = array();
+		self::$last_memo    = array();
+		self::$staff_memo   = array();
+		self::$generation++;
+	}
+
+	/** Bumped whenever the memos are dropped, so a caller's own total can tell it is stale. */
+	public static function generation() {
+		return self::$generation;
+	}
+
+	/**
+	 * Hook target for comment changes. Only our own type matters, but when
+	 * the comment cannot be looked up it is safer to forget than to guess.
+	 */
+	public static function forget_comment( $comment = null ) {
+		$c = is_object( $comment ) ? $comment : ( $comment ? get_comment( $comment ) : null );
+		if ( $c && isset( $c->comment_type ) && self::TYPE !== $c->comment_type ) return;
+		self::forget();
 	}
 
 	/** Comment feeds never carry portal messages or comments on any of the portal's own record types. */
@@ -132,9 +179,123 @@ class BFTD_Threads {
 		return array_values( array_unique( array_merge( $ids, array_map( 'absint', $children ) ) ) );
 	}
 
+	/**
+	 * Every thread on each of several students, in three queries however
+	 * many students there are: one for all their records, one for those
+	 * records' student pointers, one for the threads. Returns
+	 * student_id => threads, newest first, exactly as threads_for_student()
+	 * with its default arguments would return them one student at a time.
+	 */
+	public static function threads_for_students( array $student_ids ) {
+		$student_ids = array_values( array_unique( array_filter( array_map( 'absint', $student_ids ) ) ) );
+		$out     = array();
+		$missing = array();
+		foreach ( $student_ids as $sid ) {
+			if ( isset( self::$threads_memo[ $sid ] ) ) {
+				$out[ $sid ] = self::$threads_memo[ $sid ];
+			} else {
+				$missing[] = $sid;
+			}
+		}
+		if ( ! $missing ) return $out;
+
+		// Which student each record belongs to. The student record itself
+		// counts, as it does in record_ids(), because free-standing threads
+		// hang off it.
+		$owners = array(); // post_id => array( student_id => student_id )
+		$want   = array(); // student id as the meta value is stored => student_id
+		foreach ( $missing as $sid ) {
+			$owners[ $sid ][ $sid ] = $sid;
+			$want[ (string) $sid ]  = $sid;
+		}
+		$children = get_posts( array(
+			'post_type'      => array( BFTD_CPT::ASSESSMENT, BFTD_CPT::PROGRESS, BFTD_CPT::SESSION ),
+			'post_status'    => array( 'publish', 'draft' ),
+			'posts_per_page' => -1,
+			'fields'         => 'ids',
+			'meta_query'     => array( array( 'key' => BFTD_CPT::STUDENT_KEY, 'value' => $missing, 'compare' => 'IN' ) ),
+		) );
+		$children = array_values( array_unique( array_map( 'absint', (array) $children ) ) );
+		if ( $children && function_exists( 'update_meta_cache' ) ) update_meta_cache( 'post', $children );
+		foreach ( $children as $pid ) {
+			// Every stored value, not just the first, because the old
+			// per-student query matched a record on any of them.
+			foreach ( (array) get_post_meta( $pid, BFTD_CPT::STUDENT_KEY, false ) as $v ) {
+				$v = trim( (string) $v );
+				if ( isset( $want[ $v ] ) ) $owners[ $pid ][ $want[ $v ] ] = $want[ $v ];
+			}
+		}
+
+		$found = array();
+		foreach ( $missing as $sid ) $found[ $sid ] = array();
+		$roots = get_comments( array(
+			'post__in' => array_keys( $owners ),
+			'type'     => self::TYPE,
+			'parent'   => 0,
+			'status'   => 'approve',
+			'orderby'  => 'comment_date_gmt',
+			'order'    => 'DESC',
+		) );
+		// The query is ordered newest first across everyone, so each
+		// student's slice keeps that order.
+		foreach ( (array) $roots as $t ) {
+			$pid = (int) $t->comment_post_ID;
+			if ( empty( $owners[ $pid ] ) ) continue;
+			foreach ( $owners[ $pid ] as $sid ) $found[ $sid ][] = $t;
+		}
+		foreach ( $found as $sid => $list ) {
+			self::$threads_memo[ $sid ] = $list;
+			$out[ $sid ]                = $list;
+		}
+		return $out;
+	}
+
 	public static function last_message( $thread_id ) {
+		$thread_id = (int) $thread_id;
+		if ( array_key_exists( $thread_id, self::$last_memo ) ) return self::$last_memo[ $thread_id ];
 		$msgs = self::messages( $thread_id );
-		return $msgs ? end( $msgs ) : null;
+		$last = $msgs ? end( $msgs ) : null;
+		self::$last_memo[ $thread_id ] = $last;
+		return $last;
+	}
+
+	/**
+	 * The last message of each of several threads, from one query for all
+	 * their replies. Same answer as last_message(): the newest approved
+	 * reply in the order messages() draws them, or the root when nobody has
+	 * replied, or null when the root is gone or is not one of ours.
+	 */
+	public static function last_messages( array $thread_ids ) {
+		$thread_ids = array_values( array_unique( array_filter( array_map( 'absint', $thread_ids ) ) ) );
+		$out     = array();
+		$missing = array();
+		foreach ( $thread_ids as $tid ) {
+			if ( array_key_exists( $tid, self::$last_memo ) ) {
+				$out[ $tid ] = self::$last_memo[ $tid ];
+			} else {
+				$missing[] = $tid;
+			}
+		}
+		if ( ! $missing ) return $out;
+
+		$replies = get_comments( array(
+			'parent__in' => $missing,
+			'type'       => self::TYPE,
+			'status'     => 'approve',
+			'orderby'    => 'comment_date_gmt',
+			'order'      => 'ASC',
+		) );
+		// Oldest first, so the last one seen for a parent is its newest.
+		$latest = array();
+		foreach ( (array) $replies as $r ) $latest[ (int) $r->comment_parent ] = $r;
+
+		foreach ( $missing as $tid ) {
+			$root = self::get_thread( $tid );
+			$last = $root ? ( isset( $latest[ $tid ] ) ? $latest[ $tid ] : $root ) : null;
+			self::$last_memo[ $tid ] = $last;
+			$out[ $tid ]             = $last;
+		}
+		return $out;
 	}
 
 	public static function reply_count( $thread_id ) {
@@ -152,6 +313,9 @@ class BFTD_Threads {
 		$map = is_array( $map ) ? $map : array();
 		$map[ (int) $thread_id ] = time();
 		update_user_meta( $user_id, self::READ_KEY, $map );
+		// The staff counts do not read this map, but a request that marks a
+		// thread read and then draws counts should never see an older answer.
+		self::forget();
 	}
 
 	public static function is_unread( $thread_id, $user_id = 0 ) {
@@ -170,24 +334,87 @@ class BFTD_Threads {
 		return strtotime( $last->comment_date_gmt . ' UTC' ) > $seen;
 	}
 
+	/**
+	 * The same test as is_unread() on every thread of one student, with one
+	 * query for all their last messages and one read of the user's map, in
+	 * place of a replies query per thread. This runs on every portal page.
+	 */
 	public static function unread_count_for_user( $student_id, $user_id = 0 ) {
+		$user_id = $user_id ? (int) $user_id : get_current_user_id();
+		if ( ! $user_id ) return 0;
+
+		$by      = self::threads_for_students( array( $student_id ) );
+		$threads = isset( $by[ (int) $student_id ] ) ? $by[ (int) $student_id ] : array();
+		if ( ! $threads ) return 0;
+
+		$ids   = array_map( function ( $t ) { return (int) $t->comment_ID; }, $threads );
+		$lasts = self::last_messages( $ids );
+		$map   = get_user_meta( $user_id, self::READ_KEY, true );
+		$map   = is_array( $map ) ? $map : array();
+
 		$n = 0;
-		foreach ( self::threads_for_student( $student_id ) as $t ) {
-			if ( self::is_unread( $t->comment_ID, $user_id ) ) $n++;
+		foreach ( $ids as $tid ) {
+			$last = isset( $lasts[ $tid ] ) ? $lasts[ $tid ] : null;
+			if ( ! $last ) continue;
+			// Your own message is never unread to you, as in is_unread().
+			if ( (int) $last->user_id === $user_id ) continue;
+			$seen = isset( $map[ $tid ] ) ? (int) $map[ $tid ] : 0;
+			if ( strtotime( $last->comment_date_gmt . ' UTC' ) > $seen ) $n++;
 		}
 		return $n;
 	}
 
 	/** Threads on a student whose most recent message came from the family. */
 	public static function staff_unread_count( $student_id ) {
-		$n = 0;
-		foreach ( self::threads_for_student( $student_id ) as $t ) {
-			$last = self::last_message( $t->comment_ID );
-			if ( ! $last ) continue;
-			if ( ! $last->user_id ) continue;
-			if ( ! BFTD_Roles::is_staff( $last->user_id ) ) $n++;
+		$counts = self::staff_unread_counts( array( $student_id ) );
+		return isset( $counts[ (int) $student_id ] ) ? $counts[ (int) $student_id ] : 0;
+	}
+
+	/**
+	 * staff_unread_count() for many students at once: student_id => count.
+	 * A thread is waiting when its last approved message has a user id and
+	 * that user is not staff. Every author is loaded in one go before the
+	 * staff checks, because each check otherwise loads one user.
+	 */
+	public static function staff_unread_counts( array $student_ids ) {
+		$student_ids = array_values( array_unique( array_filter( array_map( 'absint', $student_ids ) ) ) );
+		$out     = array();
+		$missing = array();
+		foreach ( $student_ids as $sid ) {
+			if ( isset( self::$staff_memo[ $sid ] ) ) {
+				$out[ $sid ] = self::$staff_memo[ $sid ];
+			} else {
+				$missing[] = $sid;
+			}
 		}
-		return $n;
+		if ( ! $missing ) return $out;
+
+		$by  = self::threads_for_students( $missing );
+		$ids = array();
+		foreach ( $by as $list ) {
+			foreach ( $list as $t ) $ids[] = (int) $t->comment_ID;
+		}
+		$lasts = $ids ? self::last_messages( $ids ) : array();
+
+		$authors = array();
+		foreach ( $lasts as $last ) {
+			if ( $last && $last->user_id ) $authors[ (int) $last->user_id ] = (int) $last->user_id;
+		}
+		if ( $authors && function_exists( 'cache_users' ) ) cache_users( array_values( $authors ) );
+		$staff = array();
+		foreach ( $authors as $uid ) $staff[ $uid ] = BFTD_Roles::is_staff( $uid );
+
+		foreach ( $missing as $sid ) {
+			$n = 0;
+			foreach ( isset( $by[ $sid ] ) ? $by[ $sid ] : array() as $t ) {
+				$last = isset( $lasts[ (int) $t->comment_ID ] ) ? $lasts[ (int) $t->comment_ID ] : null;
+				if ( ! $last || ! $last->user_id ) continue;
+				if ( ! $staff[ (int) $last->user_id ] ) $n++;
+			}
+			self::$staff_memo[ $sid ] = $n;
+			$out[ $sid ]              = $n;
+		}
+		return $out;
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -244,6 +471,9 @@ class BFTD_Threads {
 		) );
 
 		if ( ! $comment_id ) return new WP_Error( 'bftd_insert_failed', 'That did not save. Try again.' );
+		// The hooks in init() do this too; said here as well so a count drawn
+		// later in this request never misses the message just posted.
+		self::forget();
 
 		if ( $is_new ) {
 			add_comment_meta( $comment_id, self::SECTION_KEY, $section_id );

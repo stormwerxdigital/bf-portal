@@ -57,10 +57,57 @@ class BFTD_Attendance {
 	 * drafts included: a mark goes to the session whatever state it is in.
 	 */
 	public static function sessions_by_date( $student_id ) {
-		$report = BFTD_CPT::report_for( (int) $student_id, BFTD_CPT::PROGRESS );
-		if ( ! $report ) return array();
+		$student_id = (int) $student_id;
+		// The Calendar asks this of every scheduled student on every load, so
+		// the answer is kept for the request beside the schedule's own, and
+		// emptied with them on any write that could change it.
+		if ( method_exists( 'BFTD_Schedule', 'remember' ) ) {
+			return BFTD_Schedule::remember( 'sessions_by_date', $student_id, function () use ( $student_id ) {
+				return self::read_sessions_by_date( $student_id );
+			} );
+		}
+		return self::read_sessions_by_date( $student_id );
+	}
+
+	/**
+	 * Every session the student has, drafts included, newest post first:
+	 * report_for() then sessions_for( $report, true ), kept for the request
+	 * when the schedule's memory is on. The Calendar's attendance marks and
+	 * appointment links both start from this list.
+	 */
+	public static function all_session_ids( $student_id ) {
+		$student_id = (int) $student_id;
+		$read = function () use ( $student_id ) {
+			$report = BFTD_CPT::report_for( $student_id, BFTD_CPT::PROGRESS );
+			return $report ? BFTD_CPT::sessions_for( $report, true ) : array();
+		};
+		if ( method_exists( 'BFTD_Schedule', 'remember' ) ) return BFTD_Schedule::remember( 'all_sessions', $student_id, $read );
+		return call_user_func( $read );
+	}
+
+	/**
+	 * all_session_ids() for many students in one go, ahead of the Calendar's
+	 * loop over them. Same reasoning as BFTD_Schedule::preload(): the lookup
+	 * has no index, so one scan for everybody instead of one per student.
+	 */
+	public static function preload( $student_ids ) {
+		if ( ! method_exists( 'BFTD_Schedule', 'keeping' ) || ! method_exists( 'BFTD_CPT', 'reports_for' ) || ! method_exists( 'BFTD_CPT', 'sessions_for_reports' ) ) return;
+		$want = array();
+		foreach ( (array) $student_ids as $sid ) {
+			$sid = (int) $sid;
+			if ( $sid && ! BFTD_Schedule::seeded( 'all_sessions', $sid ) ) $want[] = $sid;
+		}
+		if ( ! $want || ! BFTD_Schedule::keeping() ) return;
+		$reports  = BFTD_CPT::reports_for( $want, BFTD_CPT::PROGRESS );
+		$sessions = BFTD_CPT::sessions_for_reports( array_values( array_filter( $reports ) ), true );
+		foreach ( $reports as $sid => $rid ) {
+			BFTD_Schedule::seed( 'all_sessions', (int) $sid, $rid && isset( $sessions[ $rid ] ) ? $sessions[ $rid ] : array() );
+		}
+	}
+
+	private static function read_sessions_by_date( $student_id ) {
 		$out = array();
-		foreach ( BFTD_CPT::sessions_for( $report, true ) as $sid ) {
+		foreach ( self::all_session_ids( $student_id ) as $sid ) {
 			$date = (string) BFTD_Fields::get( $sid, 'session', 'session_date' );
 			if ( ! $date ) continue;
 			// The latest record wins a shared day, as with taught_dates().

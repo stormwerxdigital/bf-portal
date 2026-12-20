@@ -390,7 +390,9 @@ class BFTD_Invoices {
 	}
 
 	public static function menu() {
-		$n = count( self::with_status( 'draft' ) );
+		// Only somebody who can open the page sees the badge, so everybody else
+		// skips reading and sorting every invoice on every admin page.
+		$n = current_user_can( BFTD_Roles::ADMIN_CAP ) ? count( self::with_status( 'draft' ) ) : 0;
 		$label = 'Invoices' . ( $n ? ' <span class="awaiting-mod">' . (int) $n . '</span>' : '' );
 		add_submenu_page( BFTD_Admin::MENU_SLUG, 'Invoices', $label, BFTD_Roles::ADMIN_CAP, self::SLUG, array( __CLASS__, 'render_page' ) );
 	}

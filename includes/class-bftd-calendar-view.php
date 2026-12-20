@@ -209,7 +209,16 @@ class BFTD_Calendar_View {
 
 		$out = array();
 		$ids = array();   // GoHighLevel appointments the portal made, so they are not listed twice
-		foreach ( BFTD_Schedule::scheduled_students() as $sid ) {
+		$students = BFTD_Schedule::scheduled_students();
+		// Each student's title, status and meta are read below, which is a
+		// query or two per student unless they are loaded together first.
+		// Ones already loaded are skipped.
+		if ( method_exists( 'BFTD_CPT', 'prime' ) ) BFTD_CPT::prime( $students );
+		// Every student's sessions in one scan each for published and for all,
+		// rather than a scan per student inside the loop below.
+		if ( method_exists( 'BFTD_Schedule', 'preload' ) ) BFTD_Schedule::preload( $students );
+		if ( method_exists( 'BFTD_Attendance', 'preload' ) ) BFTD_Attendance::preload( $students );
+		foreach ( $students as $sid ) {
 			$map = get_post_meta( $sid, BFTD_Bookings::MAP_KEY, true );
 			$map = is_array( $map ) ? $map : array();
 			foreach ( $map as $m ) if ( ! empty( $m['id'] ) ) $ids[ (string) $m['id'] ] = true;

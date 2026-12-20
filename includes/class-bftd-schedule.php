@@ -43,6 +43,217 @@ class BFTD_Schedule {
 		add_action( 'wp_ajax_bftd_schedule_preview', array( __CLASS__, 'ajax_preview' ) );
 		add_action( 'wp_ajax_bftd_schedule_except', array( __CLASS__, 'ajax_exception' ) );
 		add_action( 'wp_ajax_bftd_schedule_month', array( __CLASS__, 'ajax_month' ) );
+		self::watch();
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Per-request memory                                                  */
+	/* ------------------------------------------------------------------ */
+
+	/*
+	 * One calendar load or one availability check asks the same questions of
+	 * the same students many times over: which students have a schedule,
+	 * which lessons each has taught, what each one's bookings are between two
+	 * dates. Every answer was worked out from scratch each time, so the cost
+	 * grew with students times dates checked. The answers are kept here for
+	 * the rest of the request instead.
+	 *
+	 * Kept answers go stale the moment something they were read from is
+	 * written, and writes do happen mid-request: a student's save checks the
+	 * tutor's day while it saves, and cron and the tests run long enough to
+	 * write and read again. So reset() empties all of it on every write that
+	 * could change an answer, and the memory only switches on once those
+	 * hooks are really in place (memo_on()).
+	 */
+	private static $memo = array();
+
+	/** tutor_bookings() answers, kept here rather than in a static local so reset() can reach them. */
+	private static $bookings = array();
+
+	/** True once watch() has asked to hear about writes. */
+	private static $watching = false;
+
+	/** Meta keys whose writes can change a kept answer. Literal so a test's stand-in BFTD_CPT need not define them. */
+	private static $watched_keys = array(
+		'_bftd_schedule_rules',        // RULES_KEY
+		'_bftd_schedule_exceptions',   // EXCEPT_KEY
+		'_bftd_lessons_used_before',   // OFFSET_KEY
+		'_bftd_student_id',            // BFTD_CPT::STUDENT_KEY, which student a session or report belongs to
+		'_bftd_assigned_staff',        // BFTD_CPT::STAFF_KEY, who a slot on "whoever is assigned" resolves to
+		'_bftd_appt_key',              // BFTD_Session_Appt::KEY, the appointment a session is linked to
+	);
+
+	/** Post types whose writes can change a kept answer. */
+	private static $watched_types = array( 'bftd_student', 'bftd_session', 'bftd_progress' );
+
+	/** Hook reset() to every write that could make a kept answer wrong. */
+	public static function watch() {
+		foreach ( self::$watched_types as $type ) {
+			add_action( 'save_post_' . $type, array( __CLASS__, 'reset' ), 1 );
+		}
+		add_action( 'clean_post_cache', array( __CLASS__, 'post_changed' ), 1, 2 );
+		add_action( 'deleted_post', array( __CLASS__, 'post_changed' ), 1, 2 );
+		add_action( 'trashed_post', array( __CLASS__, 'post_changed' ), 1, 1 );
+		add_action( 'untrashed_post', array( __CLASS__, 'post_changed' ), 1, 1 );
+		add_action( 'transition_post_status', array( __CLASS__, 'status_changed' ), 1, 3 );
+		foreach ( array( 'added_post_meta', 'updated_post_meta', 'deleted_post_meta' ) as $hook ) {
+			add_action( $hook, array( __CLASS__, 'meta_changed' ), 1, 3 );
+		}
+		// Also before the write. The draft overlay (BFTD_Autosave) answers
+		// meta writes from memory and returns early, so the after-write
+		// actions above never fire for those.
+		foreach ( array( 'add_post_metadata', 'update_post_metadata', 'delete_post_metadata' ) as $hook ) {
+			add_filter( $hook, array( __CLASS__, 'meta_writing' ), -1000, 3 );
+		}
+		// Statutory holidays and school breaks decide which days a weekly
+		// booking skips.
+		foreach ( array( 'added_option', 'updated_option', 'deleted_option' ) as $hook ) {
+			add_action( $hook, array( __CLASS__, 'option_changed' ), 1, 1 );
+		}
+		// Early, so whatever listens for this (the GoHighLevel copy) reads fresh answers.
+		add_action( 'bftd_schedule_changed', array( __CLASS__, 'reset' ), 1 );
+		self::$watching = true;
+	}
+
+	/** Forget everything kept for this request. */
+	public static function reset() {
+		self::$memo     = array();
+		self::$bookings = array();
+	}
+
+	/** A post was written, trashed or deleted: forget if it is one of ours, or if its type cannot be told. */
+	public static function post_changed( $post_id, $post = null ) {
+		$type = ( is_object( $post ) && isset( $post->post_type ) ) ? $post->post_type : ( function_exists( 'get_post_type' ) ? get_post_type( $post_id ) : '' );
+		if ( ! $type || in_array( $type, self::$watched_types, true ) ) self::reset();
+	}
+
+	public static function status_changed( $new, $old, $post ) {
+		if ( $new === $old ) return;
+		self::post_changed( is_object( $post ) && isset( $post->ID ) ? $post->ID : 0, $post );
+	}
+
+	public static function meta_changed( $meta_id, $object_id, $meta_key ) {
+		if ( self::watched_key( $meta_key ) ) self::reset();
+	}
+
+	/** The filter form of meta_changed(): forgets, then lets the write go ahead untouched. */
+	public static function meta_writing( $check, $object_id, $meta_key ) {
+		if ( self::watched_key( $meta_key ) ) self::reset();
+		return $check;
+	}
+
+	public static function option_changed( $option ) {
+		if ( in_array( $option, array( 'bftd_business_place', 'bftd_school_breaks' ), true ) ) self::reset();
+	}
+
+	/** A session's own fields are all stored under one prefix, so any of them counts. No key at all is treated as one that does. */
+	private static function watched_key( $key ) {
+		$key = (string) $key;
+		return '' === $key || in_array( $key, self::$watched_keys, true ) || 0 === strpos( $key, '_bftd_session__' );
+	}
+
+	/**
+	 * Is it safe to keep answers right now?
+	 *
+	 * Only when the reset hooks are really registered: in a test where
+	 * add_action() does nothing, nothing would ever empty the memory, so it
+	 * stays off and every call works from scratch as before. Also off while
+	 * a sample report stands its own lessons in for the real ones
+	 * (bftd_pre_sessions_for, BFTD_Preview): answers read then are about the
+	 * sample, so none are kept, and none kept from before are handed out.
+	 */
+	private static function memo_on() {
+		if ( ! self::$watching || ! function_exists( 'has_action' ) ) return false;
+		if ( false === has_action( 'added_post_meta', array( __CLASS__, 'meta_changed' ) ) ) return false;
+		if ( function_exists( 'has_filter' ) && false !== has_filter( 'bftd_pre_sessions_for' ) ) return false;
+		return true;
+	}
+
+	/**
+	 * The kept answer for $bucket and $key, or $fn's answer, kept.
+	 *
+	 * Public so the attendance and appointment readers can keep theirs in
+	 * the same place, and be emptied by the same reset().
+	 */
+	public static function remember( $bucket, $key, $fn ) {
+		if ( ! self::memo_on() ) return call_user_func( $fn );
+		if ( isset( self::$memo[ $bucket ] ) && array_key_exists( $key, self::$memo[ $bucket ] ) ) {
+			return self::$memo[ $bucket ][ $key ];
+		}
+		$value = call_user_func( $fn );
+		self::$memo[ $bucket ][ $key ] = $value;
+		return $value;
+	}
+
+	/**
+	 * A student's published session ids from their progress report, as
+	 * BFTD_CPT::sessions_for() gives them; empty with no report.
+	 *
+	 * Published only, like everything here that counts or marks lessons: a
+	 * draft is a tutor's notes in progress. Every reader of a student's
+	 * lessons in this class starts with this same pair of lookups, several
+	 * times a request for the same student.
+	 */
+	/**
+	 * Keep $value under $bucket and $key, when keeping is safe (memo_on()).
+	 *
+	 * For readers that work out many students' answers in one batch and
+	 * hand each one in, so the per-student call that follows is a lookup.
+	 * Anything already kept is left alone.
+	 */
+	public static function seed( $bucket, $key, $value ) {
+		if ( ! self::memo_on() ) return false;
+		if ( isset( self::$memo[ $bucket ] ) && array_key_exists( $key, self::$memo[ $bucket ] ) ) return true;
+		self::$memo[ $bucket ][ $key ] = $value;
+		return true;
+	}
+
+	/** Whether answers are being kept at all right now (see memo_on()). */
+	public static function keeping() {
+		return self::memo_on();
+	}
+
+	/** Whether an answer is kept for $bucket and $key. */
+	public static function seeded( $bucket, $key ) {
+		return self::memo_on() && isset( self::$memo[ $bucket ] ) && array_key_exists( $key, self::$memo[ $bucket ] );
+	}
+
+	/**
+	 * Read many students' published sessions at once, ahead of a loop that
+	 * asks session_ids() of each of them.
+	 *
+	 * Finding a student's sessions is a lookup on a meta value that has no
+	 * index, so it costs the same however few rows it returns: a scan per
+	 * student made the Calendar and every availability check slow in
+	 * proportion to the whole practice. Asked for all of them together it
+	 * is one scan. The answers are exactly what session_ids() would give
+	 * (the same report rule and the same statuses, through the batch forms
+	 * of report_for() and sessions_for()), and they are only kept when
+	 * keeping is safe, so with the memory off this does nothing.
+	 */
+	public static function preload( $student_ids ) {
+		if ( ! self::memo_on() ) return;
+		if ( ! method_exists( 'BFTD_CPT', 'reports_for' ) || ! method_exists( 'BFTD_CPT', 'sessions_for_reports' ) ) return;
+		$want = array();
+		foreach ( (array) $student_ids as $sid ) {
+			$sid = (int) $sid;
+			if ( $sid && ! self::seeded( 'session_ids', $sid ) ) $want[] = $sid;
+		}
+		if ( ! $want ) return;
+		$reports  = BFTD_CPT::reports_for( $want, BFTD_CPT::PROGRESS );
+		$sessions = BFTD_CPT::sessions_for_reports( array_values( array_filter( $reports ) ) );
+		foreach ( $reports as $sid => $rid ) {
+			self::seed( 'session_ids', (int) $sid, $rid && isset( $sessions[ $rid ] ) ? $sessions[ $rid ] : array() );
+		}
+	}
+
+	public static function session_ids( $student_id ) {
+		$student_id = (int) $student_id;
+		return self::remember( 'session_ids', $student_id, function () use ( $student_id ) {
+			$report = BFTD_CPT::report_for( $student_id, BFTD_CPT::PROGRESS );
+			if ( ! $report ) return array();
+			return BFTD_CPT::sessions_for( $report );
+		} );
 	}
 
 	public static function weekdays() {
@@ -240,6 +451,9 @@ class BFTD_Schedule {
 
 		$before = self::rules( $student_id );
 		update_post_meta( $student_id, self::RULES_KEY, $out );
+		// Kept answers were read from the rules just replaced. The meta hooks
+		// say so too, but only where watch() ran; this says it everywhere.
+		self::reset();
 
 		if ( maybe_serialize( $before ) !== maybe_serialize( $out ) ) {
 			BFTD_Audit::log( 'schedule_changed', array(
@@ -390,6 +604,7 @@ class BFTD_Schedule {
 		}
 
 		update_post_meta( $student_id, self::EXCEPT_KEY, $all );
+		self::reset();
 
 		BFTD_Audit::log( 'lesson_rescheduled', array(
 			'post_id'    => $student_id,
@@ -448,6 +663,7 @@ class BFTD_Schedule {
 
 		$have[] = $rule;
 		update_post_meta( $student_id, self::RULES_KEY, $have );
+		self::reset();
 		BFTD_Audit::log( 'schedule_changed', array(
 			'post_id'    => $student_id,
 			'student_id' => $student_id,
@@ -495,6 +711,7 @@ class BFTD_Schedule {
 				if ( (string) ( $r['id'] ?? '' ) !== (string) $o['rule'] ) $rules[] = $r;
 			}
 			update_post_meta( $student_id, self::RULES_KEY, $rules );
+			self::reset();
 			unset( $all[ $origin ] );
 		} else {
 			$all[ $origin ] = array(
@@ -503,6 +720,7 @@ class BFTD_Schedule {
 			);
 		}
 		update_post_meta( $student_id, self::EXCEPT_KEY, $all );
+		self::reset();
 
 		BFTD_Audit::log( 'session_deleted', array(
 			'post_id'    => $student_id,
@@ -554,15 +772,21 @@ class BFTD_Schedule {
 
 	/** Every student who has any schedule at all. */
 	public static function scheduled_students() {
-		$ids = get_posts( array(
-			'post_type'      => BFTD_CPT::STUDENT,
-			'post_status'    => array( 'publish', 'draft', 'private' ),
-			'posts_per_page' => -1,
-			'fields'         => 'ids',
-			'meta_key'       => self::RULES_KEY,
-			'no_found_rows'  => true,
-		) );
-		return array_map( 'absint', (array) $ids );
+		return self::remember( 'scheduled', 'all', function () {
+			$ids = array_map( 'absint', (array) get_posts( array(
+				'post_type'      => BFTD_CPT::STUDENT,
+				'post_status'    => array( 'publish', 'draft', 'private' ),
+				'posts_per_page' => -1,
+				'fields'         => 'ids',
+				'meta_key'       => self::RULES_KEY,
+				'no_found_rows'  => true,
+			) ) );
+			// Every caller goes on to read each student's rules, exceptions
+			// and tutors, which is a query per student unless the rows and
+			// their meta are loaded here together.
+			if ( method_exists( 'BFTD_CPT', 'prime' ) ) BFTD_CPT::prime( $ids );
+			return $ids;
+		} );
 	}
 
 	/**
@@ -606,12 +830,13 @@ class BFTD_Schedule {
 		$tutor_id = (int) $tutor_id;
 		if ( ! $tutor_id ) return array();
 
-		static $cache = array();
 		$ck = $tutor_id . '|' . $from . '|' . $to . '|' . (int) $ignore_student;
-		if ( isset( $cache[ $ck ] ) ) return $cache[ $ck ];
+		if ( isset( self::$bookings[ $ck ] ) ) return self::$bookings[ $ck ];
 
 		$out = array();
-		foreach ( self::scheduled_students() as $sid ) {
+		$all = self::scheduled_students();
+		self::preload( $all );
+		foreach ( $all as $sid ) {
 			if ( $sid === (int) $ignore_student ) continue;
 			foreach ( self::occurrences( $sid, $from, $to, 400 ) as $o ) {
 				if ( (int) $o['tutor'] !== $tutor_id ) continue;
@@ -620,7 +845,7 @@ class BFTD_Schedule {
 			}
 		}
 
-		$cache[ $ck ] = $out;
+		self::$bookings[ $ck ] = $out;
 		return $out;
 	}
 
@@ -808,18 +1033,31 @@ class BFTD_Schedule {
 		$from = $from ? $from : BFTD_Time::today();
 		$to   = $to ? $to : BFTD_Time::add_days( $from, self::HORIZON_DAYS );
 
-		$out = self::generate( $rules, self::exceptions( $student_id ), self::taught_dates( $student_id ), $from, $to, $limit );
+		$exceptions = self::exceptions( $student_id );
 
-		// A booking whose published session says No show is shown as one
-		// (Karl, 1.210). Never a reading assessment, as with taught.
-		$noshow = self::noshow_dates( $student_id );
-		if ( $noshow ) {
-			foreach ( $out as $i => $o ) {
-				if ( 'booked' !== $o['status'] || 'assessment' === ( $o['type'] ?? '' ) || ! isset( $noshow[ $o['date'] ] ) ) continue;
-				$out[ $i ]['status']  = 'noshow';
-				$out[ $i ]['session'] = $noshow[ $o['date'] ];
+		// Kept per request, since the clash check asks this of every student
+		// once per date. The rules and exceptions are part of the key, read
+		// fresh each call, so a preview that answers the rules from what is
+		// being typed (ajax_preview) never gets the saved schedule's answer.
+		$ck  = (int) $student_id . '|' . $from . '|' . $to . '|' . $limit . '|' . md5( serialize( array( $rules, $exceptions ) ) );
+		$out = self::remember( 'occurrences', $ck, function () use ( $student_id, $rules, $exceptions, $from, $to, $limit ) {
+			$out = self::generate( $rules, $exceptions, self::taught_dates( $student_id ), $from, $to, $limit );
+
+			// A booking whose published session says No show is shown as one
+			// (Karl, 1.210). Never a reading assessment, as with taught.
+			$noshow = self::noshow_dates( $student_id );
+			if ( $noshow ) {
+				foreach ( $out as $i => $o ) {
+					if ( 'booked' !== $o['status'] || 'assessment' === ( $o['type'] ?? '' ) || ! isset( $noshow[ $o['date'] ] ) ) continue;
+					$out[ $i ]['status']  = 'noshow';
+					$out[ $i ]['session'] = $noshow[ $o['date'] ];
+				}
 			}
-		}
+			return $out;
+		} );
+
+		// The filter and the tutor below run on every call, kept answer or
+		// not, so anything hooked to the filter is asked each time as before.
 
 		/**
 		 * Filter the generated occurrences.
@@ -833,9 +1071,13 @@ class BFTD_Schedule {
 		// A slot left on "whoever is assigned" resolves to that person here,
 		// once, so the calendar, the clash check and the daily ceiling all
 		// read the same tutor off the same occurrence.
+		// The default is looked up once per call rather than once per slot.
+		$default = null;
 		foreach ( $out as $i => $o ) {
-			$out[ $i ]['tutor_named'] = (int) $o['tutor'];
-			$out[ $i ]['tutor']       = self::effective_tutor( $student_id, $o['tutor'] );
+			$named = (int) $o['tutor'];
+			if ( ! $named && null === $default ) $default = self::effective_tutor( $student_id, 0 );
+			$out[ $i ]['tutor_named'] = $named;
+			$out[ $i ]['tutor']       = $named ? $named : $default;
 		}
 
 		// Booked whatever has been paid for (Karl, 1.201). Until then a weekly
@@ -972,18 +1214,18 @@ class BFTD_Schedule {
 	 * should not.
 	 */
 	public static function taught_sessions( $student_id ) {
-		$report = BFTD_CPT::report_for( $student_id, BFTD_CPT::PROGRESS );
-		if ( ! $report ) return array();
-
-		$out = array();
-		foreach ( BFTD_CPT::sessions_for( $report ) as $sid ) {
-			$date   = BFTD_Fields::get( $sid, 'session', 'session_date' );
-			$status = BFTD_Fields::get( $sid, 'session', 'status' );
-			// A late start went ahead, so it spends a session like any other.
-			if ( ! $date || ! in_array( $status, array( 'held', 'late' ), true ) ) continue;
-			$out[ (int) $sid ] = (string) $date;
-		}
-		return $out;
+		$student_id = (int) $student_id;
+		return self::remember( 'taught', $student_id, function () use ( $student_id ) {
+			$out = array();
+			foreach ( self::session_ids( $student_id ) as $sid ) {
+				$date   = BFTD_Fields::get( $sid, 'session', 'session_date' );
+				$status = BFTD_Fields::get( $sid, 'session', 'status' );
+				// A late start went ahead, so it spends a session like any other.
+				if ( ! $date || ! in_array( $status, array( 'held', 'late' ), true ) ) continue;
+				$out[ (int) $sid ] = (string) $date;
+			}
+			return $out;
+		} );
 	}
 
 	/**
@@ -1073,16 +1315,16 @@ class BFTD_Schedule {
 	 * the family has paid for before anybody has decided it did.
 	 */
 	public static function cancelled_count( $student_id ) {
-		$report = BFTD_CPT::report_for( $student_id, BFTD_CPT::PROGRESS );
-		if ( ! $report ) return 0;
-
-		$n = 0;
-		foreach ( BFTD_CPT::sessions_for( $report ) as $sid ) {
-			if ( ! BFTD_Fields::get( $sid, 'session', 'session_date' ) ) continue;
-			if ( 'missed' !== BFTD_Fields::get( $sid, 'session', 'status' ) ) continue;
-			$n++;
-		}
-		return $n;
+		$student_id = (int) $student_id;
+		return self::remember( 'cancelled', $student_id, function () use ( $student_id ) {
+			$n = 0;
+			foreach ( self::session_ids( $student_id ) as $sid ) {
+				if ( ! BFTD_Fields::get( $sid, 'session', 'session_date' ) ) continue;
+				if ( 'missed' !== BFTD_Fields::get( $sid, 'session', 'status' ) ) continue;
+				$n++;
+			}
+			return $n;
+		} );
 	}
 
 	/**
@@ -1094,14 +1336,15 @@ class BFTD_Schedule {
 	 */
 	/** date => session post id, for each published session marked No show (1.210). */
 	public static function noshow_dates( $student_id ) {
-		$report = BFTD_CPT::report_for( $student_id, BFTD_CPT::PROGRESS );
-		if ( ! $report ) return array();
-		$out = array();
-		foreach ( BFTD_CPT::sessions_for( $report ) as $sid ) {
-			$date = (string) BFTD_Fields::get( $sid, 'session', 'session_date' );
-			if ( $date && 'noshow' === BFTD_Fields::get( $sid, 'session', 'status' ) ) $out[ $date ] = (int) $sid;
-		}
-		return $out;
+		$student_id = (int) $student_id;
+		return self::remember( 'noshow', $student_id, function () use ( $student_id ) {
+			$out = array();
+			foreach ( self::session_ids( $student_id ) as $sid ) {
+				$date = (string) BFTD_Fields::get( $sid, 'session', 'session_date' );
+				if ( $date && 'noshow' === BFTD_Fields::get( $sid, 'session', 'status' ) ) $out[ $date ] = (int) $sid;
+			}
+			return $out;
+		} );
 	}
 
 	public static function taught_dates( $student_id ) {

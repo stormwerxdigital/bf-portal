@@ -5,7 +5,7 @@
  * Primary Branch: main
  * Plugin URI:  https://bftutoring.com
  * Description: The parent portal and the tutor back end for Brilliant Futures Tutoring. Reading diagnostics, living progress reports, lesson records, per-section conversations, a full activity log, and customisable email with send rules.
- * Version:     1.234.1
+ * Version:     1.235.0
  * Author:      Stormwerx Digital
  * Author URI:  https://stormwerxdigital.com
  * Text Domain: bftd
@@ -17,7 +17,7 @@
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'BFTD_VERSION', '1.234.1' );
+define( 'BFTD_VERSION', '1.235.0' );
 define( 'BFTD_PATH', plugin_dir_path( __FILE__ ) );
 define( 'BFTD_URL', plugin_dir_url( __FILE__ ) );
 
@@ -134,12 +134,54 @@ final class BFTD_Plugin {
 		return $post && in_array( $post->post_status, array( 'publish', 'private', 'draft', 'pending', 'auto-draft' ), true );
 	}
 
+	/**
+	 * Is this screen one of the portal's own? Its records (every post type
+	 * is named bftd_something), its pages under the Brilliant Futures menu
+	 * (admin.php?page=bftd or page=bftd-something, whose screen ids all
+	 * contain bftd).
+	 */
+	public static function is_plugin_screen( $hook = '' ) {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( $screen && 0 === strpos( (string) $screen->post_type, 'bftd_' ) ) return true;
+		if ( $screen && false !== strpos( (string) $screen->id, 'bftd' ) ) return true;
+		if ( false !== strpos( (string) $hook, 'bftd' ) ) return true;
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+		return 'bftd' === $page || 0 === strpos( $page, 'bftd-' );
+	}
+
+	/**
+	 * The WordPress screens that are not the portal's but still need its
+	 * admin script. The script lets somebody paste a screenshot into the
+	 * media window, and WordPress opens that window on its own post and page
+	 * editors and in the Media Library, so those keep the script. The
+	 * revisions screen counts as a post editor here (its base is post, for
+	 * the portal's records and everybody else's), so it keeps it too. The
+	 * Dashboard, Users, Profile and the rest do not: the portal's parts of
+	 * those screens (the Dashboard widget, the profile panels, the Users
+	 * columns, the notices) bring their own markup and scripts and use
+	 * nothing from it. A screen that cannot be told keeps the script, as
+	 * before.
+	 */
+	private static function core_screen_wants_script() {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $screen ) return true;
+		return in_array( $screen->base, array( 'post', 'upload' ), true );
+	}
+
 	public static function admin_assets( $hook ) {
 		// One font list, shared with the report and the preview. When the back
 		// end kept its own, the editor lost the alphabet face the report used,
 		// so the letters a tutor typed were not the letters a parent saw.
 		wp_enqueue_style( 'bftd-fonts', BFTD_Report_View::fonts_url(), array(), null );
 		wp_enqueue_style( 'bftd-admin', BFTD_URL . 'assets/css/bftd-admin.css', array( 'bftd-fonts' ), BFTD_VERSION );
+
+		// The stylesheet above stays on every screen: the Dashboard widget
+		// uses its classes, and a notice of ours can show on any screen.
+		// Everything below is for the portal's own screens. The media
+		// library, the 176 KB script and the data handed to it used to load
+		// on the WordPress Dashboard, Users, Plugins and Profile as well,
+		// where nothing on the page reads any of it.
+		if ( ! self::is_plugin_screen( $hook ) && ! self::core_screen_wants_script() ) return;
 
 		wp_enqueue_media();
 		// The search rule every picker and library list uses, on its own so

@@ -48,6 +48,9 @@ class BFTD_CPT {
 		add_action( 'admin_menu', array( __CLASS__, 'register_add_new_pages' ), 20 );
 		add_filter( 'manage_' . self::STUDENT . '_posts_columns', array( __CLASS__, 'student_columns' ) );
 		add_action( 'manage_' . self::STUDENT . '_posts_custom_column', array( __CLASS__, 'student_column' ), 10, 2 );
+		// Once per page of the Students and Lessons lists, so the columns
+		// read from memory instead of asking a question per row.
+		add_filter( 'the_posts', array( __CLASS__, 'prime_list_page' ), 10, 2 );
 
 		// The Lessons list, which is a list of lessons for fifteen different
 		// children and was sorted by nothing anybody cares about.
@@ -867,7 +870,8 @@ class BFTD_CPT {
 				'compare' => 'IN',
 			) ),
 		) );
-		if ( $found && function_exists( 'update_meta_cache' ) ) update_meta_cache( 'post', $found );
+		// Rows as well as meta: student_id() below asks each one its post type.
+		self::prime( $found );
 
 		$dated = array();
 		foreach ( (array) $found as $sid ) {
@@ -1016,7 +1020,7 @@ class BFTD_CPT {
 		 * the date on the lesson, in PHP, where a lesson with no date yet sorts
 		 * instead of disappearing. So this asks for WHICH, and nothing else.
 		 */
-		return get_posts( array(
+		$ids = get_posts( array(
 			'post_type'      => self::SESSION,
 			'post_status'    => $include_drafts ? array( 'publish', 'draft' ) : array( 'publish' ),
 			'posts_per_page' => -1,
@@ -1025,6 +1029,198 @@ class BFTD_CPT {
 			'fields'         => 'ids',
 			'meta_query'     => array( array( 'key' => self::STUDENT_KEY, 'value' => (int) $student_id ) ),
 		) );
+		// Every reader of this list goes on to read each lesson's date, status
+		// and fields, so the rows and their meta load here in two queries
+		// rather than one or two per lesson later.
+		self::prime( $ids );
+		return $ids;
+	}
+
+	/**
+	 * The current published report of a type for each of these students, in
+	 * one query: student id => report id, or 0 where there is none.
+	 *
+	 * Same answer report_for() gives one student at a time: the newest
+	 * published report by date that names the student.
+	 */
+	public static function reports_for( $student_ids, $post_type ) {
+		$ids = array_values( array_unique( array_filter( array_map( 'absint', (array) $student_ids ) ) ) );
+		$out = array();
+		foreach ( $ids as $id ) $out[ $id ] = 0;
+		if ( ! $ids ) return $out;
+
+		$found = get_posts( array(
+			'post_type'      => $post_type,
+			'post_status'    => 'publish',
+			'posts_per_page' => -1,
+			'orderby'        => 'date',
+			'order'          => 'DESC',
+			'fields'         => 'ids',
+			'meta_query'     => array( array( 'key' => self::STUDENT_KEY, 'value' => $ids, 'compare' => 'IN' ) ),
+		) );
+		self::prime( $found );
+
+		// Newest first, so the first report to name a student is the one
+		// report_for() would have returned. A report is read for every
+		// student it names, not only the first, to match the meta query.
+		foreach ( (array) $found as $rid ) {
+			foreach ( (array) get_post_meta( $rid, self::STUDENT_KEY ) as $sid ) {
+				$sid = (int) $sid;
+				if ( isset( $out[ $sid ] ) && ! $out[ $sid ] ) $out[ $sid ] = (int) $rid;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * What sessions_for() returns for each of these reports, in two queries
+	 * for all of them: report id => session ids, newest post first.
+	 *
+	 * Honours the same sample filter and the same statuses as sessions_for(),
+	 * so a screen that totals or sorts these gets the numbers the one-report
+	 * call would have given.
+	 */
+	public static function sessions_for_reports( $report_ids, $include_drafts = false ) {
+		$reports = array_values( array_unique( array_filter( array_map( 'absint', (array) $report_ids ) ) ) );
+		$out     = array();
+		$owner   = array();
+		foreach ( $reports as $rid ) {
+			$pre = apply_filters( 'bftd_pre_sessions_for', null, $rid );
+			if ( null !== $pre ) {
+				$out[ $rid ] = (array) $pre;
+				continue;
+			}
+			$out[ $rid ] = array();
+			$sid         = self::student_id( $rid );
+			if ( $sid ) $owner[ $rid ] = $sid;
+		}
+		if ( ! $owner ) return $out;
+
+		$students = array_values( array_unique( $owner ) );
+		$found    = get_posts( array(
+			'post_type'      => self::SESSION,
+			'post_status'    => $include_drafts ? array( 'publish', 'draft' ) : array( 'publish' ),
+			'posts_per_page' => -1,
+			'orderby'        => 'date',
+			'order'          => 'DESC',
+			'fields'         => 'ids',
+			'meta_query'     => array( array( 'key' => self::STUDENT_KEY, 'value' => $students, 'compare' => 'IN' ) ),
+		) );
+		self::prime( $found );
+
+		$by = array();
+		foreach ( (array) $found as $sess ) {
+			foreach ( (array) get_post_meta( $sess, self::STUDENT_KEY ) as $sid ) {
+				$by[ (int) $sid ][] = (int) $sess;
+			}
+		}
+		foreach ( $owner as $rid => $sid ) {
+			$out[ $rid ] = isset( $by[ $sid ] ) ? $by[ $sid ] : array();
+		}
+		return $out;
+	}
+
+	/** What the Students list columns read, filled once per page. */
+	private static $last_dates = array(); // student id => date of the last lesson, '' if undated, null if none
+
+	/**
+	 * Fill in everything a page of the Students or Lessons list is about to
+	 * ask for, so the columns cost the same for ten rows as for two hundred.
+	 *
+	 * Runs on the main list query only. It reads and caches; it changes no
+	 * row and no order.
+	 */
+	public static function prime_list_page( $posts, $query ) {
+		global $pagenow;
+		if ( ! $posts || ! is_admin() || 'edit.php' !== $pagenow || ! $query->is_main_query() ) return $posts;
+
+		$type = $query->get( 'post_type' );
+		if ( self::STUDENT === $type ) {
+			self::prime_students_page( wp_list_pluck( $posts, 'ID' ) );
+		} elseif ( self::SESSION === $type ) {
+			self::prime_sessions_page( wp_list_pluck( $posts, 'ID' ) );
+		}
+		return $posts;
+	}
+
+	/** Load users, and the meta their cells read, in one pass each. */
+	private static function prime_users( $user_ids ) {
+		$user_ids = array_values( array_unique( array_filter( array_map( 'absint', (array) $user_ids ) ) ) );
+		if ( ! $user_ids ) return;
+		if ( function_exists( 'cache_users' ) ) cache_users( $user_ids );
+		if ( function_exists( 'update_meta_cache' ) ) update_meta_cache( 'user', $user_ids );
+	}
+
+	private static function prime_students_page( $ids ) {
+		self::prime( $ids );
+
+		$users = array();
+		foreach ( $ids as $sid ) {
+			$users = array_merge( $users, self::client_ids( $sid ), self::staff_ids( $sid ) );
+		}
+		self::prime_users( $users );
+
+		// The Last session column: the same answer as report_for() then
+		// sessions_in_order( $report, true ), taken from one query for all
+		// the reports and one for all their lessons.
+		$reports  = self::reports_for( $ids, self::PROGRESS );
+		$sessions = self::sessions_for_reports( array_values( array_filter( $reports ) ), true );
+		foreach ( $ids as $sid ) {
+			$rid = isset( $reports[ $sid ] ) ? $reports[ $sid ] : 0;
+			if ( ! $rid ) {
+				self::$last_dates[ $sid ] = null;
+				continue;
+			}
+			// Latest by the date on the lesson, ties to the newer record,
+			// which is the end of sessions_in_order()'s oldest-first sort.
+			$best = null;
+			$bd   = '';
+			foreach ( $sessions[ $rid ] as $sess ) {
+				$d = (string) BFTD_Fields::get( $sess, 'session', 'session_date' );
+				if ( null === $best || $d > $bd || ( $d === $bd && $sess > $best ) ) {
+					$best = $sess;
+					$bd   = $d;
+				}
+			}
+			self::$last_dates[ $sid ] = null === $best ? null : $bd;
+		}
+
+		if ( class_exists( 'BFTD_Threads' ) ) BFTD_Threads::staff_unread_counts( $ids );
+	}
+
+	private static function prime_sessions_page( $ids ) {
+		$students = array();
+		foreach ( $ids as $sess ) {
+			$sid = (int) get_post_meta( $sess, self::STUDENT_KEY, true );
+			if ( $sid ) $students[] = $sid;
+		}
+		self::prime( $students );
+
+		$users = array();
+		foreach ( $ids as $sess ) {
+			$sid = self::student_id( $sess );
+			if ( $sid ) $users[] = self::primary_client_id( $sid );
+			$users = array_merge( $users, self::session_staff_ids( $sess ) );
+		}
+		self::prime_users( $users );
+	}
+
+	/**
+	 * Load posts and their meta for a list of ids in two queries.
+	 *
+	 * A get_posts() that asks for ids only loads nothing else, so the first
+	 * get_post_type(), get_post_meta() or get_the_title() on each id is a
+	 * query of its own. Call this before a loop over such a list. Ids already
+	 * in the cache are skipped.
+	 */
+	public static function prime( $ids ) {
+		$ids = array_values( array_filter( array_map( 'absint', (array) $ids ) ) );
+		if ( ! $ids ) return;
+		if ( function_exists( '_prime_post_caches' ) ) {
+			_prime_post_caches( $ids, false, true );
+		} elseif ( function_exists( 'update_meta_cache' ) ) {
+			update_meta_cache( 'post', $ids );
+		}
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -1230,6 +1426,8 @@ class BFTD_CPT {
 
 	/** Every client named on at least one of these students. */
 	public static function client_ids_in_use( $student_ids ) {
+		// The helper reads each student's meta, so load it for all of them at once.
+		self::prime_student_meta( $student_ids );
 		$out = array();
 		foreach ( (array) $student_ids as $sid ) {
 			$uid = self::primary_client_id( $sid );
@@ -1240,6 +1438,7 @@ class BFTD_CPT {
 
 	/** Every tutor with at least one of these students on their list. */
 	public static function staffed_tutor_ids( $student_ids ) {
+		self::prime_student_meta( $student_ids );
 		$out = array();
 		foreach ( (array) $student_ids as $sid ) {
 			foreach ( self::staff_ids( $sid ) as $uid ) $out[ $uid ] = true;
@@ -1247,8 +1446,16 @@ class BFTD_CPT {
 		return self::by_display_name( array_keys( $out ) );
 	}
 
+	/** Student meta for a filter bar, in one query instead of one per student. */
+	private static function prime_student_meta( $student_ids ) {
+		$ids = array_values( array_filter( array_map( 'absint', (array) $student_ids ) ) );
+		if ( $ids && function_exists( 'update_meta_cache' ) ) update_meta_cache( 'post', $ids );
+	}
+
 	/** People, by the name they are listed under. */
 	private static function by_display_name( $ids ) {
+		// Every user is looked up below, so load them together.
+		self::prime_users( $ids );
 		$named = array();
 		foreach ( array_map( 'absint', (array) $ids ) as $uid ) {
 			$u = get_userdata( $uid );
@@ -1490,6 +1697,12 @@ class BFTD_CPT {
 			echo $names ? esc_html( implode( ', ', $names ) ) : '<span style="color:#a7aaad;">Unassigned</span>';
 		}
 		if ( 'bftd_last' === $col ) {
+			// Read from the page's one batched lookup when the list primed it.
+			if ( array_key_exists( $post_id, self::$last_dates ) ) {
+				$date = self::$last_dates[ $post_id ];
+				echo $date ? esc_html( mysql2date( get_option( 'date_format' ), $date ) ) : '<span style="color:#a7aaad;">&mdash;</span>';
+				return;
+			}
 			$report = self::report_for( $post_id, self::PROGRESS );
 			// Staff view: a draft lesson is still the last one somebody
 			// taught, and hiding it here would have a tutor wondering where
