@@ -979,7 +979,7 @@ class BFTD_Settings {
 			added with no email. Check that the email belongs to the person before you approve: approving gives that account the
 			child's reports. Nothing changes in GoHighLevel.</p>
 		<p><?php echo esc_html( count( $linked ) ); ?> linked students, <?php echo esc_html( $waiting ); ?> <?php echo 1 === $waiting ? 'person' : 'people'; ?> to add.
-			Read from GoHighLevel every hour.
+			Who is linked is read from GoHighLevel every hour; their details, once a day.
 			<?php if ( $may ) : ?><button class="button-link" name="bftd_ghl_sync" value="1">Read GoHighLevel again</button><?php endif; ?></p>
 
 		<?php if ( '' !== $staff_error ) : ?>
